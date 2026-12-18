@@ -1,5 +1,7 @@
 """The ticket pipeline (app.etl): stages, the run record, idempotent reruns, retries, recovery and reconciliation."""
 import json
+import threading
+import time
 
 import pandas as pd
 import pytest
@@ -169,6 +171,80 @@ def test_a_crashed_load_writes_nothing_and_resume_finishes_from_the_checkpoint(e
     assert ticket(engine, "T-918") is not None
     with pytest.raises(ValueError):
         runner.resume_run(crashed["run_id"], engine)
+
+
+def test_a_crash_right_after_the_load_commits_never_loads_twice(engine, tmp_path, monkeypatch):
+    real, crashed = runner.Run.save, []
+
+    def crash_after_load(self, **values):
+        if "load" in values.get("completed_stages", []) and not crashed:
+            crashed.append(True)
+            raise SystemExit("process killed after the load committed")
+        return real(self, **values)
+
+    monkeypatch.setattr(runner.Run, "save", crash_after_load)
+    source = write(tmp_path, "f.csv", [f"T-930,Acme,2,2026-12-01,new,{STAMP}", f"T-931,Acme,2,2026-12-01,new,{STAMP}"])
+    with pytest.raises(SystemExit):
+        runner.start_run(source, engine)
+    with engine.connect() as conn:
+        killed = store.list_runs(conn)[0][0]
+    assert killed["status"] == "running" and "load" in killed["completed_stages"] and killed["inserted"] == 2
+    done = runner.resume_run(killed["run_id"], engine)
+    assert (done["status"], done["inserted"], done["unchanged"], done["load_attempts"]) == ("succeeded", 2, 0, 1)
+    assert count(engine, ticket_activity, ticket_activity.c.ticket_id == "T-930") == 1
+
+
+def test_two_runs_at_once_load_one_after_the_other(engine, tmp_path, monkeypatch):
+    lines = [f"T-932,Acme,2,2026-12-01,new,{STAMP}", f"T-933,Acme,2,2026-12-01,new,{STAMP}"]
+    first, second = write(tmp_path / "a", "feed.csv", lines), write(tmp_path / "b", "feed.csv", lines)
+    real_load, real_parties = runner.Run.load, store.upsert_parties
+    loading, second_loading, entered = threading.Event(), threading.Event(), []
+
+    def load(self):
+        entered.append(self.run_id)
+        if len(entered) == 2:
+            second_loading.set()
+        return real_load(self)
+
+    def parties_after_a_pause(conn, names):
+        if not loading.is_set():        # the first load has read "before"; let the second run reach its load
+            loading.set()
+            second_loading.wait(2)    # SQLite: the second run waits at its first write instead
+            time.sleep(0.5)
+        return real_parties(conn, names)
+
+    monkeypatch.setattr(runner.Run, "load", load)
+    monkeypatch.setattr(store, "upsert_parties", parties_after_a_pause)
+    results, errors = [], []
+
+    def run(source):
+        try:
+            results.append(runner.start_run(source, engine))
+        except Exception as err:        # noqa: BLE001 - reported by the assertion below
+            errors.append(err)
+
+    threads = [threading.Thread(target=run, args=(first,))]
+    threads[0].start()
+    assert loading.wait(10)
+    threads.append(threading.Thread(target=run, args=(second,)))
+    threads[1].start()
+    for thread in threads:
+        thread.join(30)
+    assert errors == [] and [r["status"] for r in results] == ["succeeded", "succeeded"]
+    assert sorted(r["inserted"] for r in results) == [0, 2] and [r["load_attempts"] for r in results] == [1, 1]
+    assert count(engine, ticket_activity, ticket_activity.c.ticket_id == "T-932",
+                 ticket_activity.c.action == "imported") == 1
+
+
+def test_a_byte_order_mark_and_spaced_headers_are_read(engine, tmp_path):
+    header = "\ufeff ticket_id , customer,estimate_hours,opened_on,status,exported_at"
+    csv_run = runner.start_run(write(tmp_path, "excel.csv", [f"T-934,Acme,2,2026-12-01,new,{STAMP}"], header=header),
+                               engine)
+    path = tmp_path / "bom.json"
+    path.write_text("\ufeff" + json.dumps([{"ticket_id": "T-935", "customer": "Acme", "estimate_hours": 2,
+                                            "opened_on": "2026-12-01", "status": "new"}]), encoding="utf-8")
+    json_run = runner.start_run(path, engine)
+    assert [(r["status"], r["inserted"]) for r in (csv_run, json_run)] == [("succeeded", 1), ("succeeded", 1)]
 
 
 def test_a_source_changed_before_resume_is_refused(engine, tmp_path):

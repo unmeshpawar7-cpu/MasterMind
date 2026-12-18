@@ -137,11 +137,11 @@ ticket-management-system/
 │   │       └── routers/                         auth, users, tickets, categories, dashboard, pipeline
 │   └── web/                                     The browser UI (additional functionality)
 │       ├── index.html, favicon.svg              Single page shell
-│       ├── css/styles.css                       Responsive styles, light and dark
+│       ├── css/styles.css                       Responsive styles, one light theme
 │       └── js/
 │           ├── app.js, router.js                Start-up, navigation, hash routes with role guards
 │           ├── api.js, lookups.js               API client and session; cached categories and agents
-│           ├── ui.js, permissions.js            DOM helpers (text only), formatting, meters; UI-side permissions
+│           ├── ui.js, permissions.js            DOM helpers (text only), formatting, KPI cards, bar and column charts; UI-side permissions
 │           └── views/                           auth, dashboard, tickets, ticket-form, ticket-detail, users, profile, admin,
 │                                                pipeline (run history, run detail, rejected rows)
 │

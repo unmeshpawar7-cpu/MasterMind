@@ -59,10 +59,12 @@ class Run:
         with self.engine.connect() as conn:
             return store.get_run(conn, self.run_id)
 
-    def note(self, stage: str, message: str) -> None:
-        self.entries.append({"at": store.now_utc().isoformat(timespec="seconds"), "stage": stage,
-                             "message": message})
+    def entry(self, stage: str, message: str) -> dict:
         log.info("run %s %s: %s", self.run_id, stage, message)
+        return {"at": store.now_utc().isoformat(timespec="seconds"), "stage": stage, "message": message}
+
+    def note(self, stage: str, message: str) -> None:
+        self.entries.append(self.entry(stage, message))
 
     def save(self, **values) -> None:
         with self.engine.begin() as conn:
@@ -135,25 +137,34 @@ class Run:
                 for r in df.to_dict(orient="records")]
 
     def load(self) -> dict:
-        """Upsert in ONE transaction, retried on transient database errors: a retry never doubles anything."""
+        """Upsert in ONE transaction, retried on transient database errors: a retry never doubles anything.
+
+        Loads take a lock first, and the stage is marked done in the same transaction as the data, so a crash
+        right after the commit can never make a resumed run load (or count) the rows a second time.
+        """
         rows = self.accepted_rows()
         attempts = self.record["load_attempts"]
+        done = [*self.record["completed_stages"], "load"]
         for attempt in range(1, LOAD_ATTEMPTS + 1):
             attempts += 1
             self.save(load_attempts=attempts)
             try:
                 with self.engine.begin() as conn:
+                    store.lock_loads(conn, self.run_id)
                     counts = store.apply_rows(conn, rows, self.run_id)
                     if self.fail_at == "load":
                         raise SimulatedFailure("simulated crash before commit; nothing was written")
+                    entries = [*self.entries, self.entry("load", f"{counts['inserted']} inserted, "
+                                                         f"{counts['updated']} updated, {counts['unchanged']} unchanged")]
+                    store.update_run(conn, self.run_id, log=entries, completed_stages=done, **counts)
             except OperationalError as err:
                 if attempt == LOAD_ATTEMPTS:
                     raise
                 self.note("load", f"attempt {attempt} hit a database error ({err.orig}); retrying")
                 self.sleep(RETRY_DELAY_SECONDS * attempt)
                 continue
-            self.note("load", f"{counts['inserted']} inserted, {counts['updated']} updated, "
-                              f"{counts['unchanged']} unchanged")
+            self.entries = entries
+            self.record.update(completed_stages=done, **counts)
             return counts
         raise StageError("load did not finish")   # unreachable: the loop returns or raises
 

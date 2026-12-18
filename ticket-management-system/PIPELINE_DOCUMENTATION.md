@@ -53,10 +53,15 @@ From the UI and the API only files in `data/inbox`, `data/landing`, `data/raw`, 
 | --- | --- | --- | --- |
 | extract | the source file | `data/stage/runs/run_<id>/raw.csv` (every value as text, plus `row_number`) | the file's SHA-256 must still match the one recorded when the run started |
 | validate | `raw.csv` | `accepted.csv`, rows in `pipeline_rejections`, `metrics` on the run | rejections are replaced, never added twice, if the stage runs again |
-| load | `accepted.csv` | inserted and updated tickets, history entries | one transaction; nothing is written unless all of it is |
+| load | `accepted.csv` | inserted and updated tickets, history entries | one transaction, which also marks the stage done; nothing is written unless all of it is |
 | reconcile | `accepted.csv` and the `tickets` table | `metrics.reconciliation` | read only |
 
 After each stage the run's `completed_stages` is saved. A resumed run starts at the first stage not in that list.
+The load writes `completed_stages` and its counts in the same transaction as the tickets, so a crash just after the
+commit cannot make a resumed run load, or count, the same rows again.
+
+Extract reads CSV and JSON as UTF-8 with or without a byte order mark (spreadsheet exports add one), and trims
+spaces around column names.
 
 ## 4. Run statuses
 
@@ -96,6 +101,10 @@ timestamped line per step.
   not repeated; the staged files in `data/stage/runs/run_<id>/` are reused.
 - **The source file changed after the run started**: resume refuses at extract. Start a new run on the new file.
 - **A crash during load** writes nothing (see `--fail-at load`): the tickets table is as it was before the run.
+- **Two runs at once**: each load takes a lock first (PostgreSQL: a transaction advisory lock; SQLite: the
+  database write lock), so the second load waits and then compares against the first one's result. Nothing is
+  inserted or logged twice. On SQLite the wait is limited by the driver's 5 s busy timeout; after that the load
+  fails with `database is locked` and is retried as above.
 - **Rerunning the same file**: skipped. Rerunning with `--force` reports every row as `unchanged` and writes no
   history, because the load compares each row with the table before writing.
 

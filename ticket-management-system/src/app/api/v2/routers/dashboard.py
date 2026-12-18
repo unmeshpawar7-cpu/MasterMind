@@ -4,24 +4,30 @@ from fastapi import APIRouter, Query
 from app.api.deps import Activity, Admin, Dashboards, SignedIn
 from app.api.errors import responses
 from app.api.v2.pipeline_schemas import AnalyticsOut
-from app.api.v2.schemas import ActivityOut, ActivityPage, AdminOverviewOut, DashboardOut, next_offset
+from app.api.v2.schemas import (ActivityOut, ActivityPage, AdminOverviewOut, DashboardOut, Priority, RecentTicket,
+                                Status, next_offset)
 
 router = APIRouter(tags=["v2: dashboards and activity"])
 
 
 @router.get("/dashboard", response_model=DashboardOut, responses=responses(401))
-def dashboard(user: SignedIn, dashboards: Dashboards) -> dict:
-    """Ticket counts and recent activity: all tickets for viewers and up, own tickets for requesters."""
-    summary = dashboards.summary(user)
+def dashboard(user: SignedIn, dashboards: Dashboards, status: Status | None = None,
+              priority: Priority | None = None) -> dict:
+    """Ticket counts and recent activity: all tickets for viewers and up, own tickets for requesters.
+    status and priority narrow every figure to the tickets that have them now; tickets holds each ticket the
+    activity names, as it is now (a deleted ticket is absent)."""
+    summary = dashboards.summary(user, status, priority)
     summary["recent_activity"] = [ActivityOut.from_row(r) for r in summary["recent_activity"]]
+    summary["tickets"] = {tid: RecentTicket.from_row(r) for tid, r in summary["tickets"].items()}
     return summary
 
 
 @router.get("/dashboard/analytics", response_model=AnalyticsOut, responses=responses(401))
-def analytics(user: SignedIn, dashboards: Dashboards) -> dict:
+def analytics(user: SignedIn, dashboards: Dashboards, status: Status | None = None,
+              priority: Priority | None = None) -> dict:
     """Tickets created and resolved per week, open backlog by age, tickets per category and time to resolve.
-    Same scope as the dashboard: all tickets for viewers and up, own tickets for requesters."""
-    return dashboards.analytics(user)
+    Same scope and filters as the dashboard: all tickets for viewers and up, own tickets for requesters."""
+    return dashboards.analytics(user, status=status, priority=priority)
 
 
 @router.get("/admin/overview", response_model=AdminOverviewOut, responses=responses(401, 403))

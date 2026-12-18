@@ -1,8 +1,8 @@
 """Pipeline monitoring and ticket analytics through API v2, checked against the database."""
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from app.etl import runner
 from app.schema import pipeline_runs, tickets
@@ -97,3 +97,20 @@ def test_analytics_match_the_database(client, as_user, engine):
         own = conn.execute(select(func.count()).select_from(tickets)
                            .where(tickets.c.reporter_id == created["reporter"]["user_id"])).scalar_one()
     assert mine["scope"] == "mine" and sum(c["value"] for c in mine["by_category"]) == own
+
+
+def test_analytics_count_only_the_last_eight_weeks_and_follow_the_filters(client, as_user, engine):
+    agent = as_user("cleo")
+    before = client.get("/api/v2/dashboard/analytics", headers=agent).json()
+    with engine.begin() as conn:
+        conn.execute(update(tickets).where(tickets.c.ticket_id == "T-101")
+                     .values(created_at=datetime(2020, 1, 6, tzinfo=timezone.utc)))
+    after = client.get("/api/v2/dashboard/analytics", headers=agent).json()
+    assert sum(w["created"] for w in after["weeks"]) == sum(w["created"] for w in before["weeks"]) - 1
+    assert after["backlog_age"] == before["backlog_age"] and after["by_category"] == before["by_category"]
+
+    high = client.get("/api/v2/dashboard/analytics", headers=agent, params={"priority": "high"}).json()
+    with engine.connect() as conn:
+        n_high = conn.execute(select(func.count()).select_from(tickets).where(tickets.c.priority == "high")).scalar_one()
+    assert high["filters"]["priority"] == "high" and sum(c["value"] for c in high["by_category"]) == n_high
+    assert client.get("/api/v2/dashboard/analytics", headers=agent, params={"priority": "urgent"}).status_code == 422

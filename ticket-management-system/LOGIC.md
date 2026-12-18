@@ -307,6 +307,8 @@ flowchart TD
 Retries:
 - `Run.load` retries `OperationalError` up to `LOAD_ATTEMPTS = 3` times, 0.5 s × attempt apart.
 - Each attempt is a whole transaction, so nothing can be half-written or doubled.
+- Each attempt first takes the load lock (`store.lock_loads`: `pg_advisory_xact_lock` on PostgreSQL, the write lock on SQLite), so two runs never compare against the same "before".
+- The same transaction writes `completed_stages` and the counts, so a crash right after the commit leaves a run that resume finishes at reconcile without loading again.
 - The attempts are counted in `pipeline_runs.load_attempts`.
 
 Failures and resume:
@@ -317,14 +319,16 @@ Failures and resume:
 
 ### 8.5 Persistence of the run
 
-Each step saves the run row (`Run.save` → `store.update_run`) in its own short transaction, separate from the
-load transaction, so a failed load still leaves an accurate run record. The fields are listed in
+Each step saves the run row (`Run.save` → `store.update_run`) in its own short transaction, so a failed load still
+leaves an accurate run record. The one exception is the load's own result, which is saved inside the load transaction. The fields are listed in
 [PIPELINE_DOCUMENTATION.md](PIPELINE_DOCUMENTATION.md#5-what-each-run-records).
 
 ## 9. Dashboard calculations
 
 All figures are computed from the database on each request (`api/services/dashboard.py`). Requesters get their own
-tickets (`reporter_id = me`); viewers and up get every ticket.
+tickets (`reporter_id = me`); viewers and up get every ticket. The optional `status` and `priority` filters
+(`ticket_filters`) are added to every query, so each figure, chart and the recent activity cover only the tickets
+whose current status and priority match.
 
 | Figure | Calculation |
 | --- | --- |
@@ -334,11 +338,11 @@ tickets (`reporter_id = me`); viewers and up get every ticket.
 | Assigned to me | open and `assignee_id = me` |
 | Waiting for an agent | open and `assignee_id IS NULL` |
 | By priority | `GROUP BY priority` |
-| Recent activity | latest 10 `ticket_activity` rows (requesters: on their tickets) |
-| Created per week | `tickets.created_at` in each of the last 8 Monday-based weeks |
+| Recent activity | latest 10 `ticket_activity` rows (requesters: on their tickets), with each named ticket's current title, status, priority and assignee (`tickets_repo.by_ids`) |
+| Created per week | `tickets.created_at` in each of the last 8 Monday-based (UTC) weeks; only rows inside that window are read |
 | Resolved per week | the first `status_changed` to resolved or closed per ticket, by week |
 | Average / median time to resolve | from `created_at` to that first resolution, over tickets resolved in the app |
-| Open tickets by age | open tickets by days since `opened_on`: future, 0–2, 3–7, 8–30, over 30 |
+| Open tickets by age | open tickets counted per `opened_on` date (`GROUP BY`), then bucketed by days: future, 0–2, 3–7, 8–30, over 30 |
 | Tickets by category | `GROUP BY` category, with uncategorised tickets counted separately |
 | Admin: users by role, workload, categories | `users_repo.count_by_role`, open tickets per agent, `categories_repo.tickets_by_category` |
 | Pipeline: totals and rejections by rule | `SUM` over `pipeline_runs`, `GROUP BY kind, rule` over `pipeline_rejections` (`etl/store.summary`) |

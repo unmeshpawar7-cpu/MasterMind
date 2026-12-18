@@ -44,7 +44,7 @@ def read_source(path: Path | str, kind: str) -> pd.DataFrame:
     path = Path(path)
     if kind == "json":
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
         except json.JSONDecodeError as err:
             raise SourceError(f"{path.name}: not valid JSON ({err.msg} at line {err.lineno})") from None
         records = data.get("items") if isinstance(data, dict) else data   # a v1 API page or a plain list
@@ -52,7 +52,8 @@ def read_source(path: Path | str, kind: str) -> pd.DataFrame:
             raise SourceError(f"{path.name}: expected a list of ticket objects")
         raw = pd.DataFrame(records).astype("object").where(lambda df: df.notna(), "").astype(str)
     else:
-        raw = pd.read_csv(path, dtype=str, keep_default_na=False)
+        raw = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    raw.columns = [str(c).strip() for c in raw.columns]   # spreadsheets add a BOM or stray spaces to headers
     missing = [c for c in FIELDS if c not in raw.columns]
     if missing:
         raise SourceError(f"{path.name}: missing column(s) {', '.join(missing)}")
@@ -75,13 +76,17 @@ def clean(raw: pd.DataFrame) -> pd.DataFrame:
 
 def set_aside(rows: pd.DataFrame, kind: str, rule: str, reasons: pd.Series) -> list[dict]:
     """Rejections for a set of rows: which row, which rule, and why (with_raw adds the row as it arrived)."""
-    return [{"row_number": int(row[ROW]), "ticket_id": None if pd.isna(row[ID]) else str(row[ID]), "kind": kind,
-             "rule": rule, "reason": str(reasons[idx])} for idx, row in rows.iterrows()]
+    return [{"row_number": int(number), "ticket_id": None if pd.isna(tid) else str(tid), "kind": kind,
+             "rule": rule, "reason": str(reason)}
+            for number, tid, reason in zip(rows[ROW].tolist(), rows[ID].tolist(), reasons.loc[rows.index].tolist())]
 
 
 def with_raw(rejections: list[dict], raw: pd.DataFrame) -> list[dict]:
     """Attach each rejected row exactly as the source sent it, by row number."""
-    by_row = raw.set_index(ROW).to_dict(orient="index")
+    if not rejections:
+        return []
+    wanted = raw[raw[ROW].isin({r["row_number"] for r in rejections})]
+    by_row = dict(zip(wanted[ROW].tolist(), wanted.drop(columns=ROW).to_dict(orient="records")))
     return [{**r, "record": by_row[r["row_number"]]} for r in rejections]
 
 
@@ -100,8 +105,8 @@ def find_duplicates(df: pd.DataFrame) -> tuple[pd.DataFrame, list[dict]]:
     newest = rest.sort_values([STAMP, ROW], kind="stable", na_position="first").drop_duplicates(ID, keep="last")
     newest_row = newest.set_index(ID)[ROW]
     older = rest.drop(index=newest.index)
-    rejections += set_aside(older, "duplicate", "older_version", older[ID].map(
-        lambda tid: f"older version of {tid}; row {newest_row[tid]} is newer"))
+    reasons = [f"older version of {tid}; row {row} is newer" for tid, row in zip(older[ID], older[ID].map(newest_row))]
+    rejections += set_aside(older, "duplicate", "older_version", pd.Series(reasons, index=older.index, dtype=object))
     dropped = with_id[repeat].index.union(older.index)
     return df.drop(index=dropped).reset_index(drop=True), sorted(rejections, key=lambda r: r["row_number"])
 

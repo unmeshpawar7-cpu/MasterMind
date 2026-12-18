@@ -35,12 +35,13 @@ def list_for_ticket(conn: Connection, ticket_id: str) -> list[dict]:
 
 def recent(conn: Connection, *, limit: int, offset: int = 0, reporter_id: int | None = None,
            ticket_id: str | None = None, actor_id: int | None = None,
-           action: str | None = None) -> tuple[list[dict], int]:
-    """The newest entries first. reporter_id limits it to activity on that person's own tickets."""
+           action: str | None = None, ticket_where: tuple = ()) -> tuple[list[dict], int]:
+    """The newest entries first. reporter_id limits it to activity on that person's own tickets, and
+    ticket_where to activity on the tickets that match those conditions now."""
     query = _select()
-    if reporter_id is not None:
-        query = query.where(ticket_activity.c.ticket_id.in_(
-            select(tickets.c.ticket_id).where(tickets.c.reporter_id == reporter_id)))
+    owned = ([tickets.c.reporter_id == reporter_id] if reporter_id is not None else []) + list(ticket_where)
+    if owned:
+        query = query.where(ticket_activity.c.ticket_id.in_(select(tickets.c.ticket_id).where(*owned)))
     if ticket_id:
         query = query.where(ticket_activity.c.ticket_id == ticket_id)
     if actor_id is not None:

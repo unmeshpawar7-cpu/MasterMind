@@ -1,5 +1,5 @@
 """Numbers for the dashboards, counted in SQL with GROUP BY (Module 6)."""
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from statistics import mean, median
 
 from sqlalchemy import func, select
@@ -34,54 +34,70 @@ def age_label(days: int) -> str:
     raise ValueError(days)
 
 
+def ticket_filters(status: str | None = None, priority: str | None = None) -> tuple:
+    """The dashboard filters: only tickets whose current status and/or priority match."""
+    return tuple(([tickets.c.status == status] if status else []) + ([tickets.c.priority == priority] if priority else []))
+
+
 class DashboardService:
     def __init__(self, engine: Engine):
         self.engine = engine
 
-    def summary(self, user: dict) -> dict:
-        """Ticket counts and recent activity: every ticket for viewers and up, own tickets for users."""
+    def summary(self, user: dict, status: str | None = None, priority: str | None = None) -> dict:
+        """Ticket counts and recent activity: every ticket for viewers and up, own tickets for users.
+        status and priority narrow every figure, and the activity, to the tickets that match them."""
         mine = None if permissions.sees_everything(user) else user["user_id"]
-        scope = [] if mine is None else [tickets.c.reporter_id == mine]
+        chosen = ticket_filters(status, priority)
+        scope = ([] if mine is None else [tickets.c.reporter_id == mine]) + list(chosen)
         is_open = tickets.c.status.in_(OPEN_STATUSES)
         with self.engine.connect() as conn:
-            by_status = tickets_repo.count_by(conn, "status", mine)
-            by_priority = tickets_repo.count_by(conn, "priority", mine)
+            by_status = tickets_repo.count_by(conn, "status", mine, chosen)
+            by_priority = tickets_repo.count_by(conn, "priority", mine, chosen)
             counts = {
                 "total": sum(by_status.values()),
                 "open": sum(by_status.get(s, 0) for s in OPEN_STATUSES),
                 "high_priority_open": tickets_repo.count_where(
                     conn, is_open, tickets.c.priority.in_(HIGH_PRIORITIES), *scope),
-                "assigned_to_me": tickets_repo.count_where(conn, is_open, tickets.c.assignee_id == user["user_id"]),
+                "assigned_to_me": tickets_repo.count_where(conn, is_open, tickets.c.assignee_id == user["user_id"],
+                                                           *chosen),
                 "unassigned_open": tickets_repo.count_where(conn, is_open, tickets.c.assignee_id.is_(None), *scope),
             }
-            recent, _ = activity_repo.recent(conn, limit=RECENT_ACTIVITY, reporter_id=mine)
+            recent, _ = activity_repo.recent(conn, limit=RECENT_ACTIVITY, reporter_id=mine, ticket_where=chosen)
+            current = tickets_repo.by_ids(conn, sorted({r["ticket_id"] for r in recent}))
         return {
             "scope": "all" if mine is None else "mine",
+            "filters": {"status": status, "priority": priority},
             "counts": counts,
             "by_status": {s: by_status.get(s, 0) for s in STATUSES},
             "by_priority": {p: by_priority.get(p, 0) for p in PRIORITIES},
             "recent_activity": recent,
+            "tickets": current,
         }
 
-    def analytics(self, user: dict, today: date | None = None) -> dict:
-        """Trends from the tickets and their history; requesters see only their own tickets."""
+    def analytics(self, user: dict, today: date | None = None, status: str | None = None,
+                  priority: str | None = None) -> dict:
+        """Trends from the tickets and their history; requesters see only their own tickets.
+        status and priority narrow every figure to the tickets that match them now."""
         today = today or date.today()
         first_week = week_start(today) - timedelta(weeks=WEEKS - 1)
+        window_start = datetime.combine(first_week, time.min, tzinfo=timezone.utc)   # weeks are counted in UTC
         mine = None if permissions.sees_everything(user) else user["user_id"]
-        scope = [] if mine is None else [tickets.c.reporter_id == mine]
+        scope = ([] if mine is None else [tickets.c.reporter_id == mine]) + list(ticket_filters(status, priority))
         resolved_at = func.min(ticket_activity.c.created_at).label("resolved_at")
         first_resolution = (select(ticket_activity.c.ticket_id, resolved_at)
                             .where(ticket_activity.c.action == "status_changed",
                                    ticket_activity.c.new_value.in_(DONE_STATUSES))
                             .group_by(ticket_activity.c.ticket_id).subquery())
         with self.engine.connect() as conn:
-            created = conn.execute(select(tickets.c.created_at).where(*scope)).scalars().all()
+            created = conn.execute(select(tickets.c.created_at)
+                                   .where(tickets.c.created_at >= window_start, *scope)).scalars().all()
             resolutions = conn.execute(
                 select(tickets.c.created_at, first_resolution.c.resolved_at)
                 .select_from(tickets.join(first_resolution, first_resolution.c.ticket_id == tickets.c.ticket_id))
                 .where(*scope)).all()
-            opened = conn.execute(select(tickets.c.opened_on)
-                                  .where(tickets.c.status.in_(OPEN_STATUSES), *scope)).scalars().all()
+            opened = conn.execute(select(tickets.c.opened_on, func.count())
+                                  .where(tickets.c.status.in_(OPEN_STATUSES), *scope)
+                                  .group_by(tickets.c.opened_on)).all()
             per_category = conn.execute(
                 select(func.coalesce(categories.c.name, "Uncategorised").label("label"), func.count().label("value"))
                 .select_from(tickets.outerjoin(categories, categories.c.category_id == tickets.c.category_id))
@@ -100,10 +116,11 @@ class DashboardService:
             if as_utc(done_at) >= as_utc(created_at):
                 hours.append((as_utc(done_at) - as_utc(created_at)).total_seconds() / 3600)
         ages = {label: 0 for label, _, _ in AGE_BUCKETS}
-        for day in opened:
-            ages[age_label((today - day).days)] += 1
+        for day, n in opened:
+            ages[age_label((today - day).days)] += n
         return {
             "scope": "all" if mine is None else "mine",
+            "filters": {"status": status, "priority": priority},
             "weeks": [{"week_start": start, **counts} for start, counts in weeks.items()],
             "backlog_age": [{"label": label, "value": n} for label, n in ages.items()],
             "by_category": [dict(r) for r in per_category],

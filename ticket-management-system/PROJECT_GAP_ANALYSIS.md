@@ -97,7 +97,7 @@ A code review on 18 December 2026 found nine defects. All were fixed and covered
 - **Feed thresholds**: the contract's 25-row minimum and 24-hour freshness are for the daily batch. Small incremental feeds are gated on completeness, validity and uniqueness only unless `--strict` is used. See [DATA_CONTRACTS.md](DATA_CONTRACTS.md#6-table-rules-and-the-quality-gate-appcontracttickettable-with-pandera-appdq-module-10).
 - **Future dates**: no "opened after export" rule was added. The contract window allows `opened_on` up to 2028, and the course data uses dates in 2027.
 - **Runs are synchronous**: a run started from the UI finishes within the request. This suits the course data, which is at most a few hundred rows; larger feeds should run from the command line or a scheduler.
-- **No locking between runs**: running two at once is not prevented. Separate runs on different content are safe because of the upsert, but they are not coordinated.
+- **Loads take turns**: two runs can start at once, but each load takes a lock first, so the second compares against the first one's result and nothing is inserted or logged twice (`test_two_runs_at_once_load_one_after_the_other`). On SQLite the wait is limited by the 5 s busy timeout.
 - **A run killed mid-way** stays `running` until someone resumes it.
 - **Feed order across files**: no per-ticket source time is stored, so an older file run after a newer one sets the older values again. The history shows each change. Run files oldest first, as the course's backfill does.
-- **Not verified**: concurrency under load, browsers other than Edge, and feeds larger than the course files.
+- **Not verified**: three or more runs at once, several server processes, feeds over 100,000 rows (100,000 rows took about 10 s and 195 MB on SQLite), browsers other than Edge, and screen readers.

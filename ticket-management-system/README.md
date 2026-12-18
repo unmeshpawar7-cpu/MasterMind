@@ -120,7 +120,7 @@ New requester accounts can be registered from the sign-in page. To add a bootstr
 ## Running the tests
 
 ```bash
-uv run pytest                        # 138 tests: course safety net, API, security, migrations, pipeline, UI wiring
+uv run pytest                        # 143 tests: course safety net, API, security, migrations, pipeline, UI wiring
 ```
 
 To run the same suite on PostgreSQL, point it at an **empty, disposable** database; it is wiped for every test:
@@ -190,8 +190,36 @@ See [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) for the full tree.
 - Signing out ends **every** session of the account: tokens carry only the four course claims (no token ID).
 - Changes made through API v1 or the course's Module 12 pipeline (`app.pipeline`) are not written to the
   activity log; changes made by the ticket pipeline (`app.etl`) are.
-- Pipeline runs started from the UI run inside the request: fine for the course's feeds (a few hundred rows),
-  not for large files. Two runs at the same time are not prevented. See
+- Pipeline runs started from the UI run inside the request, with no file-size limit: fine for the course's feeds,
+  not for large files (100,000 rows take about 10 s and 195 MB). Loads of simultaneous runs take turns. See
   [PROJECT_GAP_ANALYSIS.md](PROJECT_GAP_ANALYSIS.md#5-decisions-and-remaining-limits).
 - The UI has no automated tests in the pytest suite (that would need a browser dependency); it was checked
   end to end in a browser during development (see the implementation plan, section 6).
+- The app uses one light theme; it does not follow the operating system's dark mode.
+
+## Before a production deployment
+
+The application is **not production-ready**. The code is tested, but these are still open:
+
+**Remaining risks**
+- Average and median time to resolve read every resolved ticket on each dashboard view (an all-time figure).
+- A run killed mid-stage stays `running` until someone resumes it; there is no stale-run detection.
+- Resume reuses files in `data/stage/runs/`, so it needs the same disk.
+- Running an older feed after a newer one puts the older values back (the run history shows it).
+- Rejected rows keep the raw record, including customer names, with no retention limit.
+- SQLite: a load waiting more than 5 s for another load fails with `database is locked` and is retried, and long
+  loads block the app's own writes.
+- `/docs` is open, there is no request size limit, registration is open, and text search scans every ticket.
+
+**Not yet tested**: three or more runs at once, several server processes, feeds over 100,000 rows, network or
+database failover, `APP_ENV=prod` behind a proxy, browsers other than Edge, and screen readers.
+
+**Required before deploying**
+- PostgreSQL (not SQLite), with `uv run alembic upgrade head`.
+- `APP_ENV=prod` and a strong signing secret. Never run the demo seed: it creates accounts with training passwords.
+- A reverse proxy for HTTPS, request size limits and per-address rate limiting; one server process, or the login
+  limiter moved to shared storage; `/docs` restricted.
+- Large feeds run from the command line or a scheduler, not the web page; `data/stage/` on a persistent disk, with
+  finished runs cleared regularly.
+- Monitoring of `/health` and alerts on pipeline runs that are `failed`, `blocked` or stuck in `running`; database
+  backups.

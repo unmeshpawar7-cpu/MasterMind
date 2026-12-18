@@ -113,8 +113,14 @@ class ResolutionTimes(BaseModel):
     median_hours: float | None
 
 
+class AnalyticsFilters(BaseModel):
+    status: str | None = None
+    priority: str | None = None
+
+
 class AnalyticsOut(BaseModel):
     scope: Literal["all", "mine"]
+    filters: AnalyticsFilters
     weeks: list[WeekCount]
     backlog_age: list[LabelCount]
     by_category: list[LabelCount]

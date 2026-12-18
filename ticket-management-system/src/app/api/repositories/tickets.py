@@ -116,13 +116,20 @@ def delete_ticket(conn: Connection, ticket_id: str) -> None:
     conn.execute(delete(tickets).where(tickets.c.ticket_id == ticket_id))
 
 
-def count_by(conn: Connection, column_name: str, reporter_id: int | None = None) -> dict[str, int]:
+def count_by(conn: Connection, column_name: str, reporter_id: int | None = None, where: tuple = ()) -> dict[str, int]:
     """{value: number of tickets} for status or priority (GROUP BY, Module 6)."""
     column = tickets.c[column_name]
-    query = select(column, func.count()).group_by(column)
+    query = select(column, func.count()).where(*where).group_by(column)
     if reporter_id is not None:
         query = query.where(tickets.c.reporter_id == reporter_id)
     return {value: n for value, n in conn.execute(query).all()}
+
+
+def by_ids(conn: Connection, ids: list[str]) -> dict[str, dict]:
+    """The tickets with these IDs (missing ones are left out), by ID."""
+    if not ids:
+        return {}
+    return {r["ticket_id"]: dict(r) for r in conn.execute(_select().where(tickets.c.ticket_id.in_(ids))).mappings()}
 
 
 def count_where(conn: Connection, *conditions) -> int:

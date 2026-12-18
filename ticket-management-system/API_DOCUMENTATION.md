@@ -193,10 +193,10 @@ Usernames listed in `config/users.json` are reserved for those bootstrap account
 
 | Method and path | Role | Answer |
 | --- | --- | --- |
-| `GET /dashboard` | user | `scope` (`all` for viewers and up, `mine` for requesters), `counts` (`total`, `open`, `high_priority_open`, `assigned_to_me`, `unassigned_open`), `by_status`, `by_priority`, `recent_activity` (10) |
+| `GET /dashboard` | user | `scope` (`all` for viewers and up, `mine` for requesters), `filters`, `counts` (`total`, `open`, `high_priority_open`, `assigned_to_me`, `unassigned_open`), `by_status`, `by_priority`, `recent_activity` (10), `tickets` (each ticket the activity names, as it is now: `title`, `status`, `priority`, `assignee`; a deleted ticket is absent). Optional `?status=` and `?priority=` narrow every figure to tickets that have them now; other values give 422 |
 | `GET /admin/overview` | admin | `users` (`by_role`, `active`, `inactive`), `workload` (open tickets per active agent), `by_category` |
 | `GET /activity` | admin | `ActivityPage`, newest first; filters `ticket_id`, `actor_id`, `action`, `limit` (default 25), `offset` |
-| `GET /dashboard/analytics` | user | `scope`; `weeks` (8 × `week_start`, `created`, `resolved`); `backlog_age` (open tickets by days since `opened_on`); `by_category`; `resolution` (`resolved_tickets`, `average_hours`, `median_hours`). Requesters: own tickets only |
+| `GET /dashboard/analytics` | user | `scope`; `weeks` (8 × `week_start`, `created`, `resolved`); `backlog_age` (open tickets by days since `opened_on`); `by_category`; `resolution` (`resolved_tickets`, `average_hours`, `median_hours`); `filters`. Same optional `?status=` and `?priority=` filters. Requesters: own tickets only |
 
 Pipeline changes appear in `/activity` and a ticket's history with `actor: null` and the actions `imported`,
 `updated` or `status_changed`.

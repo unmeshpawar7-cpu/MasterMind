@@ -42,6 +42,26 @@ def test_dashboard_counts_match_the_database(client, as_user, engine):
     assert len(data["recent_activity"]) == 10
 
 
+def test_dashboard_filters_narrow_every_figure(client, as_user, engine):
+    with engine.connect() as conn:
+        rows = conn.execute(select(tickets.c.ticket_id, tickets.c.title, tickets.c.status, tickets.c.priority,
+                                   tickets.c.assignee_id)).all()
+    picked = [r for r in rows if r.priority == "high"]
+    data = client.get("/api/v2/dashboard", headers=as_user("cleo"), params={"priority": "high"}).json()
+    assert data["filters"] == {"status": None, "priority": "high"}
+    assert data["counts"]["total"] == len(picked) and set(data["by_priority"].values()) <= {0, len(picked)}
+    assert data["by_status"] == {s: sum(r.status == s for r in picked)
+                                 for s in ("new", "in_progress", "pending", "resolved", "closed")}
+    both = client.get("/api/v2/dashboard", headers=as_user("cleo"), params={"priority": "high", "status": "new"}).json()
+    assert both["counts"]["total"] == sum(r.status == "new" for r in picked)
+    by_id = {r.ticket_id: r for r in rows}
+    assert {a["ticket_id"] for a in data["recent_activity"]} <= {r.ticket_id for r in picked}
+    for ticket_id, shown in data["tickets"].items():
+        assert (shown["title"], shown["status"], shown["priority"]) == (
+            by_id[ticket_id].title, by_id[ticket_id].status, by_id[ticket_id].priority)
+    assert client.get("/api/v2/dashboard", headers=as_user("cleo"), params={"status": "open"}).status_code == 422
+
+
 def test_requester_dashboard_covers_only_their_tickets(client, as_user):
     data = client.get("/api/v2/dashboard", headers=as_user("uma")).json()
     assert data["scope"] == "mine" and data["counts"]["total"] == 6

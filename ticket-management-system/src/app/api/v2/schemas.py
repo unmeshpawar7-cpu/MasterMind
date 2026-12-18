@@ -298,12 +298,33 @@ class DashboardCounts(BaseModel):
     unassigned_open: int
 
 
+class DashboardFilters(BaseModel):
+    status: str | None = None
+    priority: str | None = None
+
+
+class RecentTicket(BaseModel):
+    """A ticket named in the recent activity, as it is now."""
+    title: str
+    status: str
+    priority: str
+    assignee: UserBrief | None
+
+    @classmethod
+    def from_row(cls, row: dict) -> "RecentTicket":
+        assignee = (UserBrief(user_id=row["assignee_id"], username=row["assignee_username"],
+                              full_name=row["assignee_full_name"]) if row["assignee_id"] is not None else None)
+        return cls(title=row["title"], status=row["status"], priority=row["priority"], assignee=assignee)
+
+
 class DashboardOut(BaseModel):
     scope: Literal["all", "mine"]
+    filters: DashboardFilters
     counts: DashboardCounts
     by_status: dict[str, int]
     by_priority: dict[str, int]
     recent_activity: list[ActivityOut]
+    tickets: dict[str, RecentTicket]
 
 
 class UsersOverview(BaseModel):

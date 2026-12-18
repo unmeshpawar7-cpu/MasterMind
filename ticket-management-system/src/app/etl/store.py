@@ -5,7 +5,7 @@ pipeline makes shows up in the ticket's history like any other change.
 """
 from datetime import date, datetime, timezone
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.engine import Connection
 
 from app.api.repositories import activity as activity_repo
@@ -16,6 +16,7 @@ from app.schema import RUN_STATUSES, customers, pipeline_rejections, pipeline_ru
 LOADED_FIELDS = ("customer", "estimate_hours", "opened_on", "status")
 ESTIMATE_DECIMALS = tickets.c.estimate_hours.type.scale    # the column keeps one decimal
 CHUNK = 500                                                  # IDs per IN (...) list
+LOAD_LOCK_KEY = 7_204_318_115                                # any constant; shared by every pipeline load
 SUMMED = ("records_read", "duplicates", "rejected", "accepted", "inserted", "updated", "unchanged", "failed")
 
 
@@ -31,6 +32,19 @@ def create_run(conn: Connection, *, kind: str, name: str, checksum: str, strict:
         source_kind=kind, source_name=name, source_checksum=checksum, strict=strict,
         completed_stages=[], log=[], triggered_by=triggered_by))
     return result.inserted_primary_key[0]
+
+
+def lock_loads(conn: Connection, run_id: int) -> None:
+    """Hold the load lock until this transaction ends, so two runs never compare against the same "before".
+
+    PostgreSQL: a transaction-scoped advisory lock. SQLite: writing first takes the database's write lock, which
+    a second writer waits for (up to the driver's busy timeout) instead of reading data that is about to change.
+    """
+    if conn.dialect.name == "postgresql":
+        conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": LOAD_LOCK_KEY})
+    else:
+        conn.execute(update(pipeline_runs).where(pipeline_runs.c.run_id == run_id)
+                     .values(load_attempts=pipeline_runs.c.load_attempts))
 
 
 def update_run(conn: Connection, run_id: int, **values) -> None:

@@ -219,3 +219,126 @@ export function describeActivity(item) {
     default: return item.action;
   }
 }
+
+// ------------------------------------------------------------ dashboard: icons, KPI cards, charts
+
+// Series colours, checked for colour-blind separation in this order; every bar also carries its label and figure.
+export const STATUS_COLORS = { new: "#257de0", in_progress: "#00b894", pending: "#f2a600", resolved: "#008a17", closed: "#9aa1ab" };
+export const PRIORITY_COLORS = { low: "#9aa1ab", medium: "#257de0", high: "#f18a59", critical: "#dc3c3d" };
+
+const ICON_PATHS = {
+  inbox: ["M22 12h-6l-2 3h-4l-2-3H2", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"],
+  open: ["M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z", "M12 8v4", "M12 16h.01"],
+  progress: ["M21 12a9 9 0 1 1-6.22-8.56", "M21 3v6h-6"],
+  pending: ["M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z", "M10 15V9", "M14 15V9"],
+  resolved: ["M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z", "m9 12 2 2 4-4"],
+  closed: ["M3 4h18v4H3z", "M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8", "M10 12h4"],
+  alert: ["M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z", "M12 9v4", "M12 17h.01"],
+  userCheck: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M9 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8z", "m16 11 2 2 4-4"],
+  userPlus: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M9 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8z", "M19 8v6", "M22 11h-6"],
+  shield: ["M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z", "m9 12 2 2 4-4"],
+  clock: ["M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z", "M12 6v6l4 2"],
+  median: ["M12 20V10", "M18 20V4", "M6 20v-4"],
+  filter: ["M22 3H2l8 9.46V19l4 2v-8.54L22 3z"],
+};
+
+export function icon(name, size = 20) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor",
+    "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", class: "icon" })) svg.setAttribute(k, v);
+  for (const d of ICON_PATHS[name] || []) {
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  return svg;
+}
+
+// A KPI card: icon, title, figure and a line that explains it. tone picks the tint (blue, teal, amber, green, grey, red, violet).
+export function kpiCard({ label, value, sub, iconName, tone = "blue", href }) {
+  const shown = typeof value === "number" ? value.toLocaleString() : value;
+  const body = [
+    h("div", { class: "kpi-head" }, h("span", { class: "kpi-icon" }, icon(iconName)), h("span", { class: "kpi-label" }, label)),
+    h("div", { class: "kpi-value" }, shown),
+    h("div", { class: "kpi-sub" }, sub),
+  ];
+  return href ? h("a", { class: `kpi tone-${tone}`, href }, body) : h("div", { class: `kpi tone-${tone}` }, body);
+}
+
+// Whole-number axis: about four steps of 1, 2 or 5 x 10^n, with the top at or above the largest value.
+export function niceScale(max) {
+  if (max <= 4) return { top: Math.max(1, max), step: 1 };
+  const rough = max / 4;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 5, 10].map((m) => m * power).find((s) => s >= rough);
+  return { top: Math.ceil(max / step) * step, step };
+}
+
+function ticksFor(scale) {
+  const ticks = [];
+  for (let v = 0; v <= scale.top; v += scale.step) ticks.push(v);
+  return ticks;
+}
+
+function selectable(node, row, onSelect) {
+  if (!onSelect) return node;
+  node.tabIndex = 0;
+  node.classList.add("selectable");
+  node.addEventListener("click", () => onSelect(row));
+  node.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(row); } });
+  return node;
+}
+
+// Horizontal bars: rows of { label, value, color? }, labels on the left, figures on the right, a shared axis below.
+export function barChart(rows, { onSelect, unit = "tickets", color = "#257de0", label } = {}) {
+  const total = rows.reduce((sum, r) => sum + r.value, 0);
+  const scale = niceScale(Math.max(0, ...rows.map((r) => r.value)));
+  const steps = scale.top / scale.step;
+  const grid = (node) => { node.style.setProperty("--steps", steps); return node; };
+  const bars = rows.map((row) => {
+    const share = total ? Math.round((row.value / total) * 100) : 0;
+    const tip = `${row.label}: ${row.value.toLocaleString()} ${unit}${total ? ` (${share}%)` : ""}`;
+    const fill = h("span", { class: `hbar-fill${row.value ? "" : " zero"}` });
+    fill.style.width = `${(row.value / scale.top) * 100}%`;
+    fill.style.background = row.value ? row.color || color : "";
+    const track = grid(h("span", { class: "hbar-track", role: "img", "aria-label": tip, dataset: { tip } }, fill));
+    return selectable(h("div", { class: "hbar-row" }, h("span", { class: "hbar-label" }, row.label), track,
+      h("span", { class: `hbar-value${row.value ? "" : " muted"}` }, row.value.toLocaleString())), row, onSelect);
+  });
+  const axis = grid(h("div", { class: "hbar-axis", "aria-hidden": "true" }, ticksFor(scale).map((t) => {
+    const tick = h("span", {}, t.toLocaleString());
+    tick.style.left = `${(t / scale.top) * 100}%`;
+    return tick;
+  })));
+  return h("div", { class: "chart hbar", role: "group", "aria-label": label || null },
+    bars, h("div", { class: "hbar-row axis-row" }, h("span"), axis, h("span")));
+}
+
+// Vertical columns: rows of { label, value, color?, tip? } on a whole-number axis; top is shared when given.
+export function columnChart(rows, { onSelect, unit = "tickets", color = "#257de0", top, label } = {}) {
+  const scale = niceScale(Math.max(top || 0, ...rows.map((r) => r.value)));
+  const ticks = ticksFor(scale);
+  const plot = h("div", { class: "col-plot" }, rows.map((row) => {
+    const tip = `${row.tip || row.label}: ${row.value.toLocaleString()} ${unit}`;
+    const bar = h("span", { class: "col-bar" });
+    bar.style.height = `${(row.value / scale.top) * 100}%`;
+    bar.style.background = row.color || color;
+    return selectable(h("div", { class: "col-slot", role: "img", "aria-label": tip, dataset: { tip } },
+      h("span", { class: `col-value${row.value ? "" : " muted"}` }, row.value.toLocaleString()), row.value ? bar : null), row, onSelect);
+  }));
+  plot.style.setProperty("--steps", scale.top / scale.step);
+  const yAxis = h("div", { class: "col-yaxis", "aria-hidden": "true" }, ticks.map((t) => {
+    const tick = h("span", {}, t.toLocaleString());
+    tick.style.bottom = `${(t / scale.top) * 100}%`;
+    return tick;
+  }));
+  return h("div", { class: "chart col", role: "group", "aria-label": label || null },
+    yAxis, plot, h("span"), h("div", { class: "col-labels" }, rows.map((row) => h("span", {}, row.label))));
+}
+
+// A card for one chart: title, a line saying what is counted, then the chart.
+export function chartCard(title, subtitle, chart) {
+  return h("section", { class: "card chart-card" },
+    h("div", { class: "chart-head" }, h("h3", {}, title), h("p", { class: "muted small" }, subtitle)), chart);
+}
