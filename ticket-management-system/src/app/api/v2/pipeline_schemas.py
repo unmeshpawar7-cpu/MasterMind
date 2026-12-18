@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.v2.schemas import RequestModel, UtcDateTime
 
@@ -91,6 +91,8 @@ class PipelineSourceOut(BaseModel):
 
 
 class RunRequest(RequestModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"source": "data/inbox/tickets_2026-12-15.csv", "strict": False, "force": False}]})
     source: str = Field(min_length=1, max_length=255, description="A path from GET /api/v2/pipeline/sources")
     strict: bool = Field(False, description="Apply the full course quality gate (25 rows, 24 h freshness)")
     force: bool = Field(False, description="Process it even if this exact content was loaded before")

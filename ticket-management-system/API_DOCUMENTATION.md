@@ -3,6 +3,12 @@
 The API is built with FastAPI. While the server runs, the live OpenAPI contract is at
 `http://127.0.0.1:8000/docs` (interactive; use **Authorize** to sign in) and `/openapi.json`.
 
+**Testing with Swagger (`/docs`)**: the page opens with a short guide and, outside production, the development
+accounts. Select **Authorize**, sign in, then pick any endpoint and select **Execute**. Every v2 request body
+comes with a working example, the sign-in survives a page reload, and the filter box finds endpoints by path or
+group. `/redoc` shows the same contract for reading; import `/openapi.json` into Postman or another client.
+The guide, groups and settings are in `src/app/api/openapi_docs.py`.
+
 | Base path | Purpose |
 | --- | --- |
 | `/api/v2` | Ticket management: accounts, tickets, comments, categories, dashboards, activity |

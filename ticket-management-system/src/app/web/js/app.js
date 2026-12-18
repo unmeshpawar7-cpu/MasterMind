@@ -39,6 +39,19 @@ async function logout() {
   navigate("#/login");
 }
 
+// Up to two initials for the avatar: "Ada Admin" -> "AA".
+function initials(name) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0].toUpperCase()).join("") || "?";
+}
+
+function userChip(user) {
+  const name = user.full_name || user.username;
+  const role = ROLE_LABELS[user.role] || user.role;
+  return h("a", { href: "#/profile", class: `user-chip role-${user.role}`, title: `${name} (${role}): your profile` },
+    h("span", { class: "avatar", "aria-hidden": "true" }, initials(name)),
+    h("span", { class: "user-meta" }, h("span", { class: "user-name" }, name), h("span", { class: "user-role" }, role)));
+}
+
 function renderNav(path = window.location.hash.slice(1).split("?")[0]) {
   const user = session.user;
   if (!user || !session.token) {
@@ -53,8 +66,8 @@ function renderNav(path = window.location.hash.slice(1).split("?")[0]) {
           : href === "/admin/pipeline" ? path.startsWith(href) : path === href;
         return h("a", { href: `#${href}`, class: active ? "active" : null, "aria-current": active ? "page" : null }, label);
       }),
-      h("span", { class: "nav-user" }, `${user.full_name} · ${ROLE_LABELS[user.role] || user.role}`),
-      h("button", { type: "button", class: "link", on: { click: logout } }, "Sign out"));
+      userChip(user),
+      h("button", { type: "button", class: "link sign-out", on: { click: logout } }, "Sign out"));
   }
   nav.classList.remove("open");
   toggle.setAttribute("aria-expanded", "false");

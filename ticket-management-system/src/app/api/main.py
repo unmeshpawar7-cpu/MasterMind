@@ -18,7 +18,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.engine import Engine
 
-from app.api import v2
+from app.api import openapi_docs, v2
 from app.api.errors import CODES, ErrorBody, ErrorDetail, register_error_handlers  # noqa: F401 (re-exported)
 from app.api.middleware import register_middleware
 from app.api.repositories import users as users_repo
@@ -57,8 +57,9 @@ def create_app(store: Store | SqlRepository | None = None, engine: Engine | None
     configure_logging(settings["log_level"])
     engine = engine or getattr(store, "engine", None) or get_engine()
     app = FastAPI(title="Ticket Management System API", version="2.0.0",
-                  description="v1 is the course contract (docs/api-spec-v1.md); v2 is ticket management. "
-                              "Log in with Authorize, or POST /api/v2/auth/login.")
+                  description=openapi_docs.description(settings["environment"]),
+                  openapi_tags=openapi_docs.TAGS, contact=openapi_docs.CONTACT,
+                  swagger_ui_parameters=openapi_docs.SWAGGER_UI_PARAMETERS)
     app.state.engine = engine
     app.state.store = store or SqlRepository(engine)
     app.state.account_lookup = account_lookup(engine)

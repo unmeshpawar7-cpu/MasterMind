@@ -84,6 +84,8 @@ class UserPage(BaseModel):
 
 
 class RegisterIn(RequestModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"username": "jane.doe", "email": "jane@example.com", "full_name": "Jane Doe", "password": "jane-pass-1"}]})
     username: Username
     email: Email
     full_name: FullName
@@ -96,6 +98,7 @@ class RegisterIn(RequestModel):
 
 
 class LoginIn(RequestModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"username": "admin", "password": "your-password"}]})
     username: str = Field(min_length=1, max_length=100)
     password: str = Field(min_length=1, max_length=128)
 
@@ -108,6 +111,7 @@ class TokenOut(BaseModel):
 
 
 class ProfileUpdate(PatchModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"full_name": "Jane Q. Doe"}]})
     NULLABLE = frozenset({"email"})
     full_name: FullName | None = None
     email: Email | None = None
@@ -119,16 +123,22 @@ class ProfileUpdate(PatchModel):
 
 
 class PasswordChange(RequestModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"current_password": "your-password", "new_password": "new-pass-2"}]})
     current_password: str = Field(min_length=1, max_length=128)
     new_password: Password
 
 
 class UserCreate(RegisterIn):
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"username": "alex.agent", "email": "alex@example.com", "full_name": "Alex Agent",
+         "password": "alex-pass-1", "role": "clerk"}]})
     email: Email | None = None
     role: Role = "user"
 
 
 class UserAdminUpdate(ProfileUpdate):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"role": "viewer", "is_active": True}]})
     role: Role | None = None
     is_active: bool | None = None
     password: Password | None = None
@@ -145,11 +155,14 @@ class CategoryOut(BaseModel):
 
 
 class CategoryIn(RequestModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"name": "Printers", "description": "Printing and scanning"}]})
     name: str = Field(min_length=2, max_length=50)
     description: str | None = Field(None, max_length=200)
 
 
 class CategoryUpdate(PatchModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"description": "Printers, scanners and copiers"}]})
     NULLABLE = frozenset({"description"})
     name: str | None = Field(None, min_length=2, max_length=50)
     description: str | None = Field(None, max_length=200)
@@ -211,6 +224,9 @@ Description = Annotated[str, Field(max_length=10_000)]
 
 
 class TicketCreate(RequestModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"title": "Laptop screen flickers", "description": "The screen flickers after the latest update.",
+         "priority": "high", "category_id": 1}]})
     title: Title
     description: Description | None = None
     priority: Priority = "medium"
@@ -225,6 +241,7 @@ class TicketCreate(RequestModel):
 
 class TicketPatch(PatchModel):
     """Send only the fields to change. null clears category_id, assignee_id, description or notes."""
+    model_config = ConfigDict(json_schema_extra={"examples": [{"status": "in_progress", "priority": "critical"}]})
     NULLABLE = frozenset({"category_id", "assignee_id", "description", "notes"})
 
     title: Title | None = None
@@ -240,10 +257,13 @@ class TicketPatch(PatchModel):
 
 
 class AssignIn(RequestModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"assignee_id": 2}]})
     assignee_id: int | None = Field(description="A support agent's or admin's user_id; null unassigns")
 
 
 class CommentIn(RequestModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"body": "I restarted the laptop and the problem is still there."}]})
     body: str = Field(min_length=1, max_length=5_000)
 
 
