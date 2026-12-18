@@ -1,0 +1,10 @@
+ticket_id,customer,estimate_hours,opened_on,status,exported_at
+T-109,Pine Hotels,9.7,2026-12-09,new,2026-12-14T06:00:00
+T-110,Sunrise School,26.2,2027-01-10,in_progress,2026-12-14T06:00:00
+T-111,Northwind,24.4,2027-01-18,new,2026-12-14T06:00:00
+T-112,Metro Clinic,2.7,2026-11-21,in_progress,2026-12-14T06:00:00
+T-113,Bluebell Bank,29.3,2026-11-22,in_progress,2026-12-14T06:00:00
+T-114,Delta Freight,13.8,2026-11-23,resolved,2026-12-14T06:00:00
+T-115,Northwind,35.5,2026-11-18,new,2026-12-14T06:00:00
+T-116,Bluebell Bank,30.7,2026-12-14,new,2026-12-14T06:00:00
+T-117,Metro Clinic,28.1,2026-12-02,new,2026-12-14T06:00:00

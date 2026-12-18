@@ -1,0 +1,216 @@
+# API documentation
+
+The API is built with FastAPI. While the server runs, the live OpenAPI contract is at
+`http://127.0.0.1:8000/docs` (interactive; use **Authorize** to sign in) and `/openapi.json`.
+
+| Base path | Purpose |
+| --- | --- |
+| `/api/v2` | Ticket management: accounts, tickets, comments, categories, dashboards, activity |
+| `/api/v1/tickets` | The course contract from Modules 14 and 15, unchanged ([docs/api-spec-v1.md](docs/api-spec-v1.md)) |
+| `/token` | OAuth2 password login (form fields), used by `/docs` |
+| `/health` | `{"status": "ok"}` |
+| `/` and `/app/` | The web UI |
+
+## 1. Conventions
+
+**Authentication.** Every endpoint except `/health`, `/token`, `/api/v2/auth/login` and
+`/api/v2/auth/register` needs a bearer token:
+
+```
+Authorization: Bearer <access_token>
+```
+
+Tokens are HS256 JWTs carrying exactly `sub`, `role`, `iat` and `exp`, and they last `TOKEN_MINUTES`
+(30 by default). A token stops working when it expires, when the user logs out or changes their
+password, or when an admin changes the user's role, deactivates them or resets their password.
+
+**Roles** form a ladder; each role can do everything the roles below it can.
+
+| Role | Shown as | Can |
+| --- | --- | --- |
+| `user` | Requester | Raise tickets; see, edit (title, description, category, priority) and comment on **their own** tickets |
+| `viewer` | Viewer | Also read every ticket and the full dashboard |
+| `clerk` | Support agent | Also change any ticket (status, assignee, customer, estimate, opened date, notes), assign, comment on any ticket, use API v1 writes |
+| `admin` | Admin | Also delete tickets, manage users and categories, see the admin overview and activity monitor |
+
+**Errors** always have one shape (Module 14). `details` appears only for validation errors:
+
+```json
+{"error": {"code": "validation_error", "message": "The request is not valid",
+           "details": [{"field": "body.title", "problem": "String should have at least 3 characters"}]}}
+```
+
+| Status | code | When |
+| --- | --- | --- |
+| 400 | `bad_request` | A valid body that makes no sense (nothing to change, wrong current password, unknown assignee) |
+| 401 | `unauthorized` | No token, or a token that is invalid, expired or revoked; also a wrong username or password. Comes with `WWW-Authenticate: Bearer` |
+| 403 | `forbidden` | Signed in, but the role or ownership does not allow it |
+| 404 | `not_found` | No such resource, **or** a ticket the caller may not see (no hint either way) |
+| 409 | `conflict` | Duplicate username, email or category; a category in use; locking yourself out |
+| 422 | `validation_error` | The body or query does not match the schema (unknown fields are refused) |
+| 429 | `too_many_requests` | Too many failed logins for that username; see `Retry-After` |
+| 500 | `internal_error` | Unexpected failure; the message carries the request ID, never internal details |
+
+**Paging.** Lists take `limit` (1–100) and `offset` (≥ 0) and answer
+`{"items": [...], "total": n, "limit": l, "offset": o, "next_offset": o+l or null}`.
+
+**Headers.** Every response carries `X-Request-ID` (sent back if the client provided one),
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`.
+API responses carry `Cache-Control: no-store`. Created resources answer `201` with a `Location` header.
+
+**Times** are ISO 8601 in UTC (`2026-12-18T07:05:25+00:00`); `opened_on` is a date (`2026-12-18`).
+
+## 2. Authentication and profile: `/api/v2/auth`
+
+| Method and path | Role | Body | Answer |
+| --- | --- | --- | --- |
+| `POST /auth/register` | none | `username`, `email`, `full_name`, `password` | 201 `Token` (the new account is a `user`). 403 if `ALLOW_REGISTRATION=false`; 409 if the username or email is taken |
+| `POST /auth/login` | none | `username`, `password` | 200 `Token`; 401 wrong credentials; 403 deactivated; 429 too many failures |
+| `POST /auth/logout` | user | none | 204; every token issued so far stops working |
+| `GET /auth/me` | user | none | 200 `User` |
+| `PATCH /auth/me` | user | `full_name?`, `email?` (null clears it) | 200 `User`; 409 email taken |
+| `POST /auth/me/password` | user | `current_password`, `new_password` | 200 `Token` (fresh token; other sessions end); 400 wrong current password |
+
+Rules: `username` 3–30 characters, `^[a-z0-9][a-z0-9_.-]{2,29}$` (lowercased). `email` a valid address
+(lowercased). `password` 8–128 characters with at least one letter and one digit.
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/v2/auth/login \
+     -H "Content-Type: application/json" -d '{"username": "cleo", "password": "cleo-pass-1"}'
+```
+
+```json
+{"access_token": "eyJhbGciOi...", "token_type": "bearer", "expires_in": 1800,
+ "user": {"user_id": 2, "username": "cleo", "email": "cleo@example.com", "full_name": "Cleo Clerk",
+          "role": "clerk", "is_active": true, "created_at": "...", "updated_at": "..."}}
+```
+
+## 3. Tickets: `/api/v2/tickets`
+
+| Method and path | Role | Answer |
+| --- | --- | --- |
+| `GET /tickets` | user | 200 `TicketPage`. Requesters get only their own tickets |
+| `POST /tickets` | user | 201 `TicketDetail` + `Location`. 403 if a requester sets an agent-only field |
+| `GET /tickets/{id}` | user | 200 `TicketDetail`; 404 if missing or not visible |
+| `PATCH /tickets/{id}` | user (own, not closed) / clerk | 200 `TicketDetail`; 400 empty body; 403 field not allowed |
+| `POST /tickets/{id}/assign` | clerk | body `{"assignee_id": 3}` or `{"assignee_id": null}`; 200 `TicketDetail`; 400 not an active agent or admin |
+| `DELETE /tickets/{id}` | admin | 204; comments are deleted with it, the activity history is kept |
+| `GET /tickets/{id}/comments` | user (visible ticket) | 200 `[Comment]`, oldest first |
+| `POST /tickets/{id}/comments` | reporter or clerk | body `{"body": "..."}` (1–5,000 characters); 201 `Comment`; viewers get 403 |
+| `GET /tickets/{id}/activity` | user (visible ticket) | 200 `[Activity]`, newest first |
+
+**List parameters** (all optional):
+
+| Parameter | Meaning |
+| --- | --- |
+| `q` | Search ticket ID, title, description and customer name (case-insensitive; `%` and `_` are literal) |
+| `status` | `new` (shown as Open), `in_progress`, `pending`, `resolved`, `closed` |
+| `open_only` | `true`: only `new`, `in_progress` and `pending` |
+| `priority` | `low`, `medium`, `high`, `critical` |
+| `category_id` | a category's ID |
+| `assignee` | `me`, `none` (unassigned) or a user ID |
+| `mine` | `true`: only tickets I reported |
+| `sort` | `updated_at` (default), `created_at`, `opened_on`, `priority`, `status`, `ticket_id`, `title` |
+| `order` | `desc` (default) or `asc` |
+| `limit`, `offset` | paging, default 20 and 0 |
+
+**Create body** (`TicketCreate`):
+
+| Field | Who | Rules |
+| --- | --- | --- |
+| `title` | anyone | required, 3–200 characters |
+| `description` | anyone | up to 10,000 characters |
+| `priority` | anyone | default `medium` |
+| `category_id` | anyone | an active category |
+| `customer` | support agents | 1–100 characters; default the reporter's full name |
+| `estimate_hours` | support agents | 0–99,999; default 0 |
+| `opened_on` | support agents | date; default today |
+| `status` | support agents | default `new` |
+| `assignee_id` | support agents | an active support agent or admin |
+
+The ID is generated: `T-1000`, `T-1001`, … (the source and v1 own `T-000` to `T-999`; numbers are never reused).
+
+**Patch body** (`TicketPatch`): send only the fields to change. Requesters may change `title`,
+`description`, `category_id` and `priority` of their own tickets until they are closed; support agents
+may also change `status`, `assignee_id`, `customer`, `estimate_hours`, `opened_on` and `notes`.
+`null` clears `category_id`, `assignee_id`, `description` or `notes`; any other `null` is a 422.
+Each field that really changes is recorded in the activity log in the same transaction.
+
+**TicketDetail:**
+
+```json
+{"ticket_id": "T-1000", "title": "VPN is down", "description": null, "customer": "Uma User",
+ "estimate_hours": 0.0, "opened_on": "2026-12-18", "status": "new", "priority": "high", "notes": null,
+ "category": {"category_id": 3, "name": "Network"},
+ "reporter": {"user_id": 5, "username": "uma", "full_name": "Uma User"},
+ "assignee": null, "comment_count": 0,
+ "created_at": "2026-12-18T07:10:02+00:00", "updated_at": "2026-12-18T07:10:02+00:00"}
+```
+
+**Activity:**
+
+```json
+{"activity_id": 57, "ticket_id": "T-1000", "action": "status_changed", "field": "status",
+ "old_value": "new", "new_value": "pending",
+ "actor": {"user_id": 2, "username": "cleo", "full_name": "Cleo Clerk"}, "created_at": "..."}
+```
+
+Actions: `created`, `updated`, `status_changed`, `priority_changed`, `assigned`, `unassigned`,
+`commented`, `deleted`, `seeded`.
+
+```bash
+TOKEN=...   # from /api/v2/auth/login
+curl -s "http://127.0.0.1:8000/api/v2/tickets?q=vpn&open_only=true&sort=priority" -H "Authorization: Bearer $TOKEN"
+curl -s -X PATCH http://127.0.0.1:8000/api/v2/tickets/T-102 -H "Authorization: Bearer $TOKEN" \
+     -H "Content-Type: application/json" -d '{"status": "pending", "priority": "high"}'
+```
+
+## 4. Categories: `/api/v2/categories`
+
+| Method and path | Role | Answer |
+| --- | --- | --- |
+| `GET /categories` | user | 200 `[Category]` (active ones; admins may add `include_inactive=true`) |
+| `POST /categories` | admin | body `name` (2–50), `description?` (≤ 200); 201; 409 name taken (case-insensitive) |
+| `PATCH /categories/{id}` | admin | `name?`, `description?`, `is_active?`; 200; 404; 409 |
+| `DELETE /categories/{id}` | admin | 204; 409 if tickets use it (deactivate it instead) |
+
+`Category`: `category_id`, `name`, `description`, `is_active`, `ticket_count`.
+
+## 5. Users: `/api/v2/users`
+
+| Method and path | Role | Answer |
+| --- | --- | --- |
+| `GET /users` | admin | 200 `UserPage`; filters `q` (username, name, email), `role`, `is_active`, `limit`, `offset` |
+| `GET /users/assignable` | clerk | 200 `[{user_id, username, full_name, role}]`: active support agents and admins |
+| `POST /users` | admin | body `username`, `full_name`, `password`, `email?`, `role` (default `user`); 201 + `Location`; 409 |
+| `GET /users/{id}` | admin | 200 `User`; 404 |
+| `PATCH /users/{id}` | admin | `full_name?`, `email?`, `role?`, `is_active?`, `password?`; 200. A role change, deactivation or new password ends the user's sessions. Admins cannot change their own role or deactivate themselves (409) |
+
+Users are never deleted, only deactivated, so their tickets, comments and history keep an author.
+Usernames listed in `config/users.json` are reserved for those bootstrap accounts.
+
+## 6. Dashboards and activity
+
+| Method and path | Role | Answer |
+| --- | --- | --- |
+| `GET /dashboard` | user | `scope` (`all` for viewers and up, `mine` for requesters), `counts` (`total`, `open`, `high_priority_open`, `assigned_to_me`, `unassigned_open`), `by_status`, `by_priority`, `recent_activity` (10) |
+| `GET /admin/overview` | admin | `users` (`by_role`, `active`, `inactive`), `workload` (open tickets per active agent), `by_category` |
+| `GET /activity` | admin | `ActivityPage`, newest first; filters `ticket_id`, `actor_id`, `action`, `limit` (default 25), `offset` |
+
+## 7. API v1 (course contract)
+
+Unchanged from Modules 14 and 15 and verified by `check_api.py` and `check_access.py`:
+
+| Method and path | Role | Notes |
+| --- | --- | --- |
+| `POST /token` | none | form fields `username`, `password`; `{"access_token", "token_type": "bearer"}`. Shares the login limiter |
+| `GET /api/v1/tickets` | viewer | `status` (new, in_progress, resolved), `limit` (1–100, default 10), `offset`; sorted by ID |
+| `GET /api/v1/tickets/{key}` | viewer | 200 or 404 `{"error": {"code": "not_found", "message": "T-999 not found"}}` |
+| `POST /api/v1/tickets` | clerk | `ticket_id` (`^T-\d{3}$`), `customer`, `estimate_hours`, `opened_on`, `status`; 201 + `Location`; 409 |
+| `PATCH /api/v1/tickets/{key}` | clerk | `status?`, `estimate_hours?`; 400 if empty |
+
+Compatibility notes for v1 clients:
+
+- Requesters (role `user`) get 403 on v1. It exposes every ticket, so it starts at `viewer`.
+- Tickets managed through v2 may carry the statuses `pending` and `closed`.
+- v1 writes are not recorded in the activity log. That is the course's behaviour, kept so v1 stays as published.

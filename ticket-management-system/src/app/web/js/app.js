@@ -1,0 +1,76 @@
+// Start the app: navigation, routes and session events.
+import { api, session } from "./api.js";
+import { navigate, route, start } from "./router.js";
+import { ROLE_LABELS, clear, h, toast } from "./ui.js";
+import { adminView } from "./views/admin.js";
+import { loginView, registerView } from "./views/auth.js";
+import { dashboardView } from "./views/dashboard.js";
+import { profileView } from "./views/profile.js";
+import { ticketDetailView } from "./views/ticket-detail.js";
+import { ticketFormView } from "./views/ticket-form.js";
+import { ticketsView } from "./views/tickets.js";
+import { usersView } from "./views/users.js";
+
+route("/login", loginView, { auth: false, title: "Sign in" });
+route("/register", registerView, { auth: false, title: "Create an account" });
+route("/dashboard", dashboardView, { title: "Dashboard" });
+route("/tickets", ticketsView, { title: "Tickets" });
+route("/tickets/new", ticketFormView, { title: "New ticket" });
+route("/tickets/:id", ticketDetailView, { title: "Ticket" });
+route("/tickets/:id/edit", ticketFormView, { title: "Edit ticket" });
+route("/profile", profileView, { title: "Profile" });
+route("/admin", adminView, { role: "admin", title: "Admin dashboard" });
+route("/admin/users", usersView, { role: "admin", title: "Users" });
+
+const nav = document.getElementById("nav");
+const toggle = document.getElementById("nav-toggle");
+
+async function logout() {
+  try {
+    await api("/auth/logout", { method: "POST" });
+  } catch {
+    // The session ends locally even if the server could not be reached.
+  }
+  session.clear();
+  toast("You are signed out");
+  navigate("#/login");
+}
+
+function renderNav(path = window.location.hash.slice(1).split("?")[0]) {
+  const user = session.user;
+  if (!user || !session.token) {
+    clear(nav, h("a", { href: "#/login" }, "Sign in"), h("a", { href: "#/register" }, "Register"));
+  } else {
+    const links = [["/dashboard", "Dashboard"], ["/tickets", "Tickets"], ["/tickets/new", "New ticket"]];
+    if (session.hasRole("admin")) links.push(["/admin", "Admin"], ["/admin/users", "Users"]);
+    links.push(["/profile", "Profile"]);
+    clear(nav,
+      links.map(([href, label]) => {
+        const active = href === "/tickets" ? path === "/tickets" || /^\/tickets\/(?!new)/.test(path) : path === href;
+        return h("a", { href: `#${href}`, class: active ? "active" : null, "aria-current": active ? "page" : null }, label);
+      }),
+      h("span", { class: "nav-user" }, `${user.full_name} · ${ROLE_LABELS[user.role] || user.role}`),
+      h("button", { type: "button", class: "link", on: { click: logout } }, "Sign out"));
+  }
+  nav.classList.remove("open");
+  toggle.setAttribute("aria-expanded", "false");
+}
+
+toggle.addEventListener("click", () => {
+  const open = nav.classList.toggle("open");
+  toggle.setAttribute("aria-expanded", String(open));
+});
+window.addEventListener("route-changed", (event) => renderNav(event.detail));
+window.addEventListener("session-changed", () => renderNav());
+window.addEventListener("session-expired", (event) => {
+  navigate(`#/login?reason=${encodeURIComponent(event.detail || "Please sign in again.")}`);
+});
+
+// The skip link moves focus without touching the hash, which the router owns.
+document.querySelector(".skip-link").addEventListener("click", (event) => {
+  event.preventDefault();
+  document.getElementById("view").focus();
+});
+
+renderNav();
+start();

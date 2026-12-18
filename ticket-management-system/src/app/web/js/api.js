@@ -1,0 +1,74 @@
+// The API client and the browser session. Every request goes to /api/v2 with the bearer token.
+// The token lives in sessionStorage: it disappears when the tab closes.
+
+const BASE = "/api/v2";
+const TOKEN_KEY = "tms.token";
+const USER_KEY = "tms.user";
+export const ROLES = { user: 1, viewer: 2, clerk: 3, admin: 4 };
+
+export class ApiError extends Error {
+  constructor(status, code, message, details = [], retryAfter = null) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.details = details || [];
+    this.retryAfter = retryAfter;
+  }
+}
+
+export const session = {
+  get token() { return sessionStorage.getItem(TOKEN_KEY); },
+  get user() {
+    const raw = sessionStorage.getItem(USER_KEY);
+    try { return raw ? JSON.parse(raw) : null; } catch { return null; }
+  },
+  save(token, user) {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token);
+    sessionStorage.setItem(USER_KEY, JSON.stringify(user));
+    window.dispatchEvent(new CustomEvent("session-changed"));
+  },
+  clear() {
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(USER_KEY);
+    window.dispatchEvent(new CustomEvent("session-changed"));
+  },
+  hasRole(role) {
+    const user = this.user;
+    return Boolean(user) && (ROLES[user.role] || 0) >= ROLES[role];
+  },
+};
+
+function buildUrl(path, query) {
+  const url = new URL(BASE + path, window.location.origin);
+  for (const [key, value] of Object.entries(query || {})) {
+    if (value !== undefined && value !== null && value !== "" && value !== false) url.searchParams.set(key, value);
+  }
+  return url;
+}
+
+export async function api(path, { method = "GET", body, query } = {}) {
+  const headers = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (session.token) headers.Authorization = `Bearer ${session.token}`;
+  let response;
+  try {
+    response = await fetch(buildUrl(path, query), {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "network_error", "Cannot reach the server. Check your connection and try again.");
+  }
+  if (response.status === 204) return null;
+  let data = null;
+  try { data = await response.json(); } catch { data = null; }
+  if (response.ok) return data;
+
+  const error = (data && data.error) || {};
+  const apiError = new ApiError(response.status, error.code || "error", error.message || `Request failed (${response.status})`,
+    error.details, response.headers.get("Retry-After"));
+  if (response.status === 401 && session.token && !path.startsWith("/auth/login")) {
+    session.clear();
+    window.dispatchEvent(new CustomEvent("session-expired", { detail: apiError.message }));
+  }
+  throw apiError;
+}
