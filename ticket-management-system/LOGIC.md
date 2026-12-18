@@ -1,0 +1,389 @@
+# How the system works
+
+This document explains the logic of the Ticket Management System as it is implemented: for each feature, the
+source files, functions and tables that carry it. Setup and commands are in [README.md](README.md). The reference
+pages go deeper on one topic each:
+- [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md): the full folder tree and the security design
+- [DATABASE_DESIGN.md](DATABASE_DESIGN.md): every column and index
+- [API_DOCUMENTATION.md](API_DOCUMENTATION.md): every endpoint
+- [PIPELINE_DOCUMENTATION.md](PIPELINE_DOCUMENTATION.md): running the pipeline
+- [DATA_CONTRACTS.md](DATA_CONTRACTS.md): the feed rules
+
+All paths below are under `src/app/` unless they start with another folder.
+
+## 1. Overall architecture
+
+One Python process serves the JSON API and the web UI; a second entry point, the pipeline, loads ticket feeds
+into the same database. Both use SQLAlchemy Core against SQLite (development, tests) or PostgreSQL.
+
+```mermaid
+flowchart TB
+    subgraph Browser
+        UI[Web UI<br>web/js: router, views, api.js]
+    end
+    subgraph "API process (uvicorn app.api.main:app)"
+        MW[middleware.py<br>request ID, timing, security headers]
+        V1[v1.py<br>course API /api/v1]
+        V2[v2/routers<br>/api/v2]
+        DEP[deps.py + security.py<br>who is calling, which role]
+        SVC[api/services<br>rules, permissions, one transaction per change]
+        REPO[api/repositories<br>all SQL]
+    end
+    subgraph "Pipeline (python -m app.etl)"
+        RUN[etl/runner.py<br>stages, checkpoints, retries]
+        STG[etl/stages.py<br>clean, duplicates, contract, rules, gate]
+        STO[etl/store.py<br>runs, rejections, upsert, reconcile]
+    end
+    SRC[(Feeds: data/inbox, data/landing,<br>data/raw, JSON)]
+    DB[(Database<br>schema.py, migrations/)]
+    UI -->|fetch + Bearer token| MW --> V1 & V2
+    V2 --> DEP --> SVC --> REPO --> DB
+    V1 --> DB
+    V2 -->|/pipeline| RUN
+    SRC --> RUN --> STG
+    RUN --> STO --> DB
+```
+
+The layers have one job each:
+
+| Layer | Files | Rule |
+| --- | --- | --- |
+| Routers | `api/v1.py`, `api/v2/routers/*.py` | parse and validate the request, pick the service, shape the response; no SQL |
+| Schemas | `api/v2/schemas.py`, `api/v2/pipeline_schemas.py` | Pydantic models: what a request may contain and what a response looks like |
+| Dependencies | `api/deps.py`, `api/security.py` | the signed-in user and the role check, built once per request |
+| Services | `api/services/*.py` | business rules and permissions; each change runs in one `engine.begin()` transaction |
+| Repositories | `api/repositories/*.py` | every SQL statement; each function takes an open connection |
+| Pipeline | `etl/*.py` | stages are pure pandas functions; the runner owns the order and the run record; the store owns the SQL |
+
+## 2. Folder structure (short form)
+
+```text
+ticket-management-system/
+├── src/app/
+│   ├── api/                 HTTP layer: main.py (app factory), v1.py, v2/ (routers, schemas),
+│   │                        services/, repositories/, security.py, permissions.py, errors.py, middleware.py
+│   ├── etl/                 the integrated ticket pipeline: stages.py, store.py, runner.py
+│   ├── web/                 the UI: index.html, css/, js/ (views/ holds one module per screen)
+│   ├── schema.py            every table; Alembic compares migrations against it
+│   ├── models.py ... pipeline.py   the course modules 3-12, kept as each checker expects
+│   └── seed.py              accounts, categories and demo content for development
+├── migrations/versions/     7 Alembic revisions
+├── tests/                   pytest suite (SQLite by default, PostgreSQL with TEST_DATABASE_URL)
+├── check_*.py, review_v02.py   the course self-checkers, unmodified
+├── contracts/tickets.md     the agreed data contract
+└── data/                    sample sources; landing/, stage/, quarantine/ are generated and ignored by Git
+```
+
+## 3. Module-wise implementation
+
+| Module | Where it lives | Used by the ticket system for |
+| --- | --- | --- |
+| 3 Values and control flow | `models.py` (`Ticket`, `parse_ticket`, `load_all`), `sample_data.py` | the first record type and its validation |
+| 4 Functions, files | `loaders.py` (CSV and JSON loaders), `cli.py` | `app.load` reads the reference data file through it |
+| 5 Testing | `tests/`, `check_tests.py` | the pytest suite and its fixtures (`tests/conftest.py`) |
+| 6 SQL | `db.py`, `query.py`, `sql/*.sql`; GROUP BY counts in `api/repositories/tickets.py` | dashboard counts |
+| 7 Data modelling, migrations | `schema.py`, `database.py`, `load.py`, `plan.py`, `migrations/` | the tables, keys and CHECK rules; the reference load; every schema change |
+| 8 Joins, reconciliation | `reconcile.py`, `load_sources.py`, `sql.py`, `sql/recon/` | customer-name matching in the pipeline |
+| 9 Transformation | `clean.py`, `transform.py`, `sql/transform/` | the cleaning step of the pipeline |
+| 10 Contracts, quality | `contract.py`, `dq.py`, `ingest.py`, `contracts/tickets.md` | the row contract, table contract and quality gate of the pipeline |
+| 11 Ingestion | `sources.py` (inbox manifest, API client with retries and watermark), `pull.py`, `tools/mock_api.py` | landing files and API extracts that the pipeline reads; file checksums |
+| 12 Rerunnable pipelines | `pipeline.py` | the upserts the pipeline loads with; the checkpoint and recovery pattern |
+| 13 Gate 2 | `review_v02.py` | review of the pipeline's reruns, recovery and Git hygiene |
+| 14 HTTP API | `api/v1.py`, `api/main.py`, `api/errors.py` | the v1 API and the error format used by v2 |
+| 15 Persistence, access | `api/security.py`, `api/repository.py`, `api/services/login_limiter.py` | tokens, roles, password hashing, login limiting |
+
+The full mapping, with the course's own requirements, is in [PROJECT_GAP_ANALYSIS.md](PROJECT_GAP_ANALYSIS.md).
+
+## 4. Users, roles and permissions
+
+Roles form a ladder (`api/security.py: ROLES = {user: 1, viewer: 2, clerk: 3, admin: 4}`); `has_role(user, role)`
+means "this role or higher". The UI calls `user` "Requester" and `clerk` "Support agent".
+
+| Can… | Requester | Viewer | Support agent | Admin |
+| --- | --- | --- | --- | --- |
+| raise a ticket | ✓ | ✓ | ✓ | ✓ |
+| see tickets | own | all | all | all |
+| change title, description, category, priority | own, until closed | – | all | all |
+| change status, assignee, customer, estimate, opened_on, notes | – | – | ✓ | ✓ |
+| read internal notes | – | – | ✓ | ✓ |
+| comment | own | – | ✓ | ✓ |
+| delete tickets, manage users and categories, run the pipeline | – | – | – | ✓ |
+
+Where it is decided:
+- `api/permissions.py`: `can_view`, `can_comment` and `editable_fields`.
+- `api/services/tickets.py`: `_visible_ticket` answers 404 both for a missing ticket and for one the caller may not see, so IDs cannot be probed.
+- Route dependencies: `SignedIn`, `Agent` and `Admin` in `api/deps.py`.
+- `api/v2/routers/tickets.py: detail()`: blanks `notes` for anyone below support agent.
+
+**Signing in** (`api/services/auth.py: AuthService.login`):
+1. `LoginLimiter.claim` counts the attempt before the password is checked: 5 failures in 15 minutes give 429. A success resets the count.
+2. The password is checked against the PBKDF2-SHA256 hash (`security.verify_password`, 200,000 iterations).
+3. Unknown usernames are checked against a dummy hash, so the response time does not reveal which names exist.
+4. Accounts in `config/users.json` are copied into `users` on their first sign-in, but only when `APP_ENV` is not `prod`.
+
+**Tokens** (`security.create_access_token`, `current_user`):
+- A JWT (HS256) carries `sub`, `role`, `iat` and `exp`.
+- On every request, `current_user` reloads the account. A token is refused when the account is deactivated, or when it was issued before `users.tokens_valid_after`.
+- `tokens_valid_after` moves on sign-out, password change, role change and deactivation, which ends every session of that account.
+- The role always comes from the database, not from the token.
+
+## 5. Ticket lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> new: raised (app or feed)
+    new --> in_progress: agent works on it
+    in_progress --> pending: waiting for the requester or a third party
+    pending --> in_progress
+    new --> resolved
+    in_progress --> resolved
+    pending --> resolved
+    resolved --> closed: confirmed
+    resolved --> in_progress: reopened
+    closed --> in_progress: reopened by an agent
+    closed --> [*]
+```
+
+- **Statuses** (`schema.STATUSES`): `new` ("Open" in the UI), `in_progress`, `pending`, `resolved` and `closed`. A CHECK constraint enforces them.
+- **Transitions**: the diagram shows the intended flow, but the code does not restrict transitions. A support agent may set any status, and each change is recorded.
+- **Closed tickets**: a requester can no longer edit a closed ticket (`editable_fields`), and feeds cannot change it (business rule `closed_in_app`).
+- **Priorities** (`schema.PRIORITIES`): `low`, `medium` (the default), `high` and `critical`.
+- **IDs** (`api/repositories/tickets.py: next_ticket_id`):
+  - Tickets raised in the app get `T-1000` and up.
+  - The next number comes after the highest ID in `tickets` and in `ticket_activity`, so a deleted ticket's ID is never reused.
+  - Feeds and v1 are limited to `T-000`…`T-999` by the contract pattern.
+- **Every change is recorded** in `ticket_activity` by `TicketService.update` and `_changes`:
+  - One row per field that really changed. Description and notes are logged as "changed", without the text.
+  - `status_changed`, `priority_changed`, `assigned` and `unassigned` get their own actions.
+  - `created`, `commented` (without the comment text) and `deleted` are recorded too.
+- **Assignment** (`_assignable_user`): only to an active support agent or admin.
+- **Deletion**:
+  - Admins only.
+  - Comments are deleted with the ticket (`ON DELETE CASCADE`).
+  - History stays, because `ticket_activity.ticket_id` deliberately has no foreign key.
+
+## 6. API request flow
+
+Example: a support agent sets a ticket to resolved with `PATCH /api/v2/tickets/T-1003 {"status": "resolved"}`.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser (api.js)
+    participant M as middleware.py
+    participant R as routers/tickets.py
+    participant D as deps.py / security.py
+    participant S as services/tickets.py
+    participant P as repositories
+    participant DB as Database
+    B->>M: PATCH + Bearer token
+    M->>R: request ID assigned, timer started
+    R->>R: TicketPatch validates the body (unknown fields → 422)
+    R->>D: SignedIn → current_user(token)
+    D->>DB: load account, check active and tokens_valid_after
+    R->>S: update(user, "T-1003", {"status": "resolved"})
+    S->>DB: BEGIN
+    S->>P: tickets.get → _visible_ticket (404 if hidden)
+    S->>S: editable_fields → status allowed for clerk
+    S->>P: update_ticket + activity.record("status_changed")
+    S->>DB: COMMIT
+    R-->>B: 200 TicketDetail (notes only for agents)
+    M-->>B: X-Request-ID, security headers, timing log
+```
+
+## 7. Database relationships
+
+```mermaid
+erDiagram
+    customers ||--o{ tickets : "customer_id"
+    users ||--o{ tickets : "reporter_id / assignee_id"
+    categories |o--o{ tickets : "category_id"
+    tickets ||--o{ ticket_comments : "ticket_id (cascade)"
+    users ||--o{ ticket_comments : "author_id"
+    users |o--o{ ticket_activity : "actor_id (null = system)"
+    tickets ||..o{ ticket_activity : "ticket_id (no FK: history survives)"
+    users |o--o{ pipeline_runs : "triggered_by"
+    pipeline_runs ||--o{ pipeline_rejections : "run_id (cascade)"
+```
+
+`worklogs` (Module 8) is deliberately unlinked: its references are reconciled, not enforced.
+
+How the database protects the data:
+- CHECK rules guard status, priority, role, run status, source kind and rejection kind.
+- Unique keys: `users.username`, `users.email`, `customers.name` and `categories.name`.
+- Every change goes through Alembic: `migrations/versions/`, with `render_as_batch` for SQLite.
+
+## 8. The data pipeline
+
+### 8.1 Ingestion
+
+Feeds arrive in three ways:
+- **Files** dropped in `data/inbox/`. The course's `sources.ingest_files` lands each new file once, keyed by its SHA-256 in `state/files_manifest.json`.
+- **REST API extracts**: `sources.ApiClient` pages through `GET /api/v1/tickets` and retries network errors, 5xx and 429 responses (honouring `Retry-After`) with exponential backoff. `fetch_incremental` asks only for records changed since the watermark in `state/tickets_api_watermark.json`. `app.pull` lands the result in `data/landing/tickets_api.csv`.
+- **JSON files**: a list of ticket objects, or an API page with an `items` list.
+
+`etl/runner.py: start_run(source, …)` runs any of these:
+1. `stages.detect_kind` names the kind: `csv`, `json`, or `api` for a file in a `landing` folder.
+2. `sources.file_checksum` fingerprints the content.
+3. A `pipeline_runs` row is created.
+4. If a succeeded run already loaded the same checksum, the run is recorded as `skipped` and stops. `force=True` processes it anyway.
+
+### 8.2 Stages
+
+```mermaid
+flowchart TD
+    A[start_run: checksum, run row] -->|same content loaded before| SK[status skipped]
+    A --> X[extract: read_source → raw.csv]
+    X --> C[clean: tidy_text, parse_number, parse_date]
+    C --> D[find_duplicates: exact_repeat, older_version]
+    D --> K[check_contract: TicketRow per row]
+    K --> BR[business_rules: closed_in_app, estimate_too_large]
+    BR --> Q[quality: metrics + gate + TicketTable]
+    Q -->|failures| BL[status blocked, nothing loaded]
+    Q --> L[load: apply_rows in one transaction<br>retry on OperationalError ×3]
+    L --> RC[reconcile: compare with tickets table]
+    RC -->|mismatch| F[status failed at reconcile]
+    RC --> OK[status succeeded]
+    X & C & D & K & BR & L -.->|exception| FL[status failed, failed_stage, error]
+    FL -->|resume_run| X
+```
+
+**Extract** (`stages.read_source`):
+- Every value is read as text, so the pipeline decides the types itself.
+- The export-time column (`exported_at` or `updated_at`) is renamed to `exported_at`.
+- `row_number` is added (1 = the first data row).
+- The result is written to `data/stage/runs/run_<id>/raw.csv`.
+- A missing required column raises `SourceError`, and the run fails in extract.
+
+**Clean** (`stages.clean` → `app.clean`):
+- Trims text and collapses spaces; lower-cases status.
+- An empty ID becomes missing.
+- `₹1,200.50` becomes 1200.5; both `YYYY-MM-DD` and `DD/MM/YYYY` dates are read.
+- Unreadable values become missing, and the contract reports them.
+
+**Duplicates** (`stages.find_duplicates`):
+- Exact repeats are set aside first (the first copy stays).
+- Then one row per ID is kept: the newest `exported_at`, and on a tie the later row (a stable sort on `exported_at`, then `row_number`).
+- Each dropped row is recorded with the row that won.
+- Rows without an ID are left for the contract.
+
+**Contract** (`stages.check_contract` → `contract.validate_rows(df, keep=(row_number, exported_at))`):
+- Each row goes through the Pydantic `TicketRow`.
+- A failing row is set aside with every error; its rule code is `contract:<first field>`.
+
+**Business rules** (`stages.business_rules`) run against the live database:
+- `store.current_statuses` looks up the app status of each accepted ID.
+- `closed_in_app` protects tickets that agents have closed.
+- `estimate_too_large` keeps values within `Numeric(6, 1)`.
+
+**Quality gate** (`stages.quality`):
+- `dq.compute_metrics` measures row count, completeness, validity, uniqueness and freshness on the de-duplicated batch.
+- `dq.quality_gate` compares them with `dq.THRESHOLDS` (strict) or `FEED_THRESHOLDS` (row count 1, freshness not gated).
+- The Pandera `TicketTable` checks the accepted rows together.
+- Any failure blocks the run.
+
+**Rejected rows** (`store.replace_rejections`):
+- Each rejected row is stored in `pipeline_rejections` with its kind, rule, reason, and the row exactly as it arrived (`stages.with_raw`).
+- The run's rows are replaced, so a validate stage run again never doubles them.
+
+**Load** (`store.apply_rows`, inside one `engine.begin()`):
+1. `expected_rows` maps each customer name to the stored spelling, using `reconcile.normalise_name`, and rounds estimates to the column's precision.
+2. `current_tickets` reads the existing rows; `differences` compares the four feed fields.
+3. New IDs are inserted, changed rows updated and identical rows skipped. The writes use the course's `pipeline.upsert_parties` and `upsert_rows` (`INSERT … ON CONFLICT`).
+4. Each insert or change is written to `ticket_activity` with `actor_id = NULL`. Inserts get `imported`; field changes get `updated` or `status_changed` with the old and new value.
+
+**Reconcile** (`store.reconcile`):
+- Reads the accepted IDs back and compares every field with what was expected.
+- Any missing row or wrong value fails the run at reconcile, with the mismatches kept in `metrics.reconciliation`.
+
+### 8.3 Idempotency
+
+- **Same file**: a rerun is skipped by checksum (`store.last_success_with`) and the skip is recorded.
+- **Same data, forced**: `apply_rows` writes only rows that differ, so the counts are 0 inserted and 0 updated. No history is written, and the table is identical (tested in `test_the_same_content_is_skipped_and_a_forced_rerun_changes_nothing`).
+- **Overlapping feeds**: an upsert on `ticket_id` means a ticket is never inserted twice. The newest version within a feed wins; across feeds, the later run wins.
+- **App-raised tickets** (`T-1000`+) cannot be matched by feed IDs (`^T-\d{3}$`).
+
+### 8.4 Retry and recovery
+
+Retries:
+- `Run.load` retries `OperationalError` up to `LOAD_ATTEMPTS = 3` times, 0.5 s × attempt apart.
+- Each attempt is a whole transaction, so nothing can be half-written or doubled.
+- The attempts are counted in `pipeline_runs.load_attempts`.
+
+Failures and resume:
+- Any other exception marks the run `failed` with `failed_stage` and `error`. If the load failed, `failed` holds the number of accepted rows not loaded.
+- `resume_run(run_id)` re-enters `Run.execute`, which skips every stage in `completed_stages` and reuses the staged files.
+- Extract refuses to resume if the source's checksum has changed.
+- `fail_at` simulates a crash in any stage. For load, it fails inside the transaction, which proves the rollback.
+
+### 8.5 Persistence of the run
+
+Each step saves the run row (`Run.save` → `store.update_run`) in its own short transaction, separate from the
+load transaction, so a failed load still leaves an accurate run record. The fields are listed in
+[PIPELINE_DOCUMENTATION.md](PIPELINE_DOCUMENTATION.md#5-what-each-run-records).
+
+## 9. Dashboard calculations
+
+All figures are computed from the database on each request (`api/services/dashboard.py`). Requesters get their own
+tickets (`reporter_id = me`); viewers and up get every ticket.
+
+| Figure | Calculation |
+| --- | --- |
+| Total | `COUNT(*)` grouped by status, summed |
+| Open / In progress / Pending / Resolved / Closed | `GROUP BY status` (`tickets_repo.count_by`) |
+| High priority, still open | priority in (high, critical) and status in (new, in_progress, pending) |
+| Assigned to me | open and `assignee_id = me` |
+| Waiting for an agent | open and `assignee_id IS NULL` |
+| By priority | `GROUP BY priority` |
+| Recent activity | latest 10 `ticket_activity` rows (requesters: on their tickets) |
+| Created per week | `tickets.created_at` in each of the last 8 Monday-based weeks |
+| Resolved per week | the first `status_changed` to resolved or closed per ticket, by week |
+| Average / median time to resolve | from `created_at` to that first resolution, over tickets resolved in the app |
+| Open tickets by age | open tickets by days since `opened_on`: future, 0–2, 3–7, 8–30, over 30 |
+| Tickets by category | `GROUP BY` category, with uncategorised tickets counted separately |
+| Admin: users by role, workload, categories | `users_repo.count_by_role`, open tickets per agent, `categories_repo.tickets_by_category` |
+| Pipeline: totals and rejections by rule | `SUM` over `pipeline_runs`, `GROUP BY kind, rule` over `pipeline_rejections` (`etl/store.summary`) |
+
+Course tickets get `created_at` when they are loaded, so the weekly chart counts them in the load week. Time to
+resolve therefore only covers tickets resolved through the app (their history holds the status change).
+
+## 10. Validation and error handling
+
+**Requests** (`api/v2/schemas.py`):
+- `RequestModel` strips whitespace and forbids unknown fields.
+- Lengths, patterns and allowed values are declared on each field.
+- `PatchModel` allows `null` only for clearable fields.
+- Password rules apply on registration and password change.
+- Any failure gives 422 with one entry per field.
+
+**Errors** (`api/errors.py`):
+- Every error has one shape: `{"error": {"code", "message", "details?"}}`.
+- `AppError(status, message)` is raised by services; FastAPI's `HTTPException` and validation errors are converted to the same shape.
+- An unexpected exception is logged with its request ID and answered with a generic 500 that names the ID.
+
+**Data** is validated by:
+- the course loaders and models (Modules 3–4);
+- the contract (Module 10) in `app.ingest` and the pipeline;
+- the database's CHECK, NOT NULL, unique and foreign-key rules.
+
+**Pipeline errors** never escape a run: they become `failed` with the stage and message (section 8.4).
+
+## 11. Testing strategy
+
+The pytest suite is in `tests/`. Each test gets a fresh database with the 30 course tickets and the seed data
+(`tests/conftest.py: engine`).
+
+| Area | Tests |
+| --- | --- |
+| Course units (models, loaders, digest, logging) | `test_models.py`, `test_loaders.py`, `test_digest.py`, `test_logging.py` |
+| Auth, tokens, limiter, roles | `test_api_auth.py`, `test_security_units.py` |
+| Tickets, permissions, search, history | `test_api_tickets.py`, `test_api_comments_dashboard.py`, `test_api_admin.py` |
+| v1 API, upserts, load, ingest | `test_v1_and_data_layer.py` |
+| Migrations up and down, constraints | `test_migrations.py` |
+| Pipeline stages, idempotency, retry, recovery, reconciliation, CLI | `test_etl.py` |
+| Pipeline API, analytics against the database | `test_api_pipeline.py` |
+| UI served with security headers | `test_web.py` |
+
+Other checks:
+- The same suite runs on PostgreSQL with `TEST_DATABASE_URL`.
+- The course checkers (`check_*.py`, `review_v02.py`) run unmodified from the repository root.
+- The UI was exercised with a scripted Edge browser (outside the repository; see [MODULE_IMPLEMENTATION_PLAN.md](MODULE_IMPLEMENTATION_PLAN.md#6-verification-evidence)).

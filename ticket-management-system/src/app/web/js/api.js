@@ -49,7 +49,8 @@ function buildUrl(path, query) {
 export async function api(path, { method = "GET", body, query } = {}) {
   const headers = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (session.token) headers.Authorization = `Bearer ${session.token}`;
+  const sentToken = session.token;
+  if (sentToken) headers.Authorization = `Bearer ${sentToken}`;
   let response;
   try {
     response = await fetch(buildUrl(path, query), {
@@ -66,7 +67,8 @@ export async function api(path, { method = "GET", body, query } = {}) {
   const error = (data && data.error) || {};
   const apiError = new ApiError(response.status, error.code || "error", error.message || `Request failed (${response.status})`,
     error.details, response.headers.get("Retry-After"));
-  if (response.status === 401 && session.token && !path.startsWith("/auth/login")) {
+  // Only the session that sent the request can expire: an old request answered after a new sign-in leaves it alone.
+  if (response.status === 401 && sentToken && session.token === sentToken && !path.startsWith("/auth/login")) {
     session.clear();
     window.dispatchEvent(new CustomEvent("session-expired", { detail: apiError.message }));
   }

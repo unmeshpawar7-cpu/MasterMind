@@ -51,21 +51,25 @@ class TicketTable(pa.DataFrameModel):
         coerce = True    # convert to the declared types first
 
 
-def validate_rows(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Check every row against TicketRow. Return (good rows, quarantined rows with their errors)."""
+def validate_rows(df: pd.DataFrame, keep: tuple[str, ...] = ()) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Check every row against TicketRow. Return (good rows, quarantined rows with their errors).
+
+    keep names extra columns (such as a row number) to carry through unchanged on both sides.
+    """
     good, bad = [], []
     for record in df.to_dict(orient="records"):
         data = {k: (None if pd.isna(record.get(k)) else record.get(k)) for k in FIELDS}
         if isinstance(data[DATE], pd.Timestamp):
             data[DATE] = data[DATE].date()
+        extra = {k: record.get(k) for k in keep}
         try:
-            good.append(TicketRow.model_validate(data).model_dump())
+            good.append({**TicketRow.model_validate(data).model_dump(), **extra})
         except ValidationError as err:
             reasons = "; ".join(f"{e['loc'][0]}: {e['msg']}" for e in err.errors())
-            bad.append({**{k: record.get(k) for k in FIELDS}, "errors": reasons})
-    good_df = pd.DataFrame(good, columns=FIELDS)
+            bad.append({**{k: record.get(k) for k in FIELDS}, **extra, "errors": reasons})
+    good_df = pd.DataFrame(good, columns=FIELDS + list(keep))
     good_df[DATE] = pd.to_datetime(good_df[DATE])
-    return good_df, pd.DataFrame(bad, columns=FIELDS + ["errors"])
+    return good_df, pd.DataFrame(bad, columns=FIELDS + list(keep) + ["errors"])
 
 
 def validate_table(df: pd.DataFrame) -> list[str]:

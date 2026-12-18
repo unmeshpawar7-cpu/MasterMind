@@ -5,6 +5,7 @@ import { ROLE_LABELS, clear, h, toast } from "./ui.js";
 import { adminView } from "./views/admin.js";
 import { loginView, registerView } from "./views/auth.js";
 import { dashboardView } from "./views/dashboard.js";
+import { pipelineRunView, pipelineView } from "./views/pipeline.js";
 import { profileView } from "./views/profile.js";
 import { ticketDetailView } from "./views/ticket-detail.js";
 import { ticketFormView } from "./views/ticket-form.js";
@@ -21,6 +22,8 @@ route("/tickets/:id/edit", ticketFormView, { title: "Edit ticket" });
 route("/profile", profileView, { title: "Profile" });
 route("/admin", adminView, { role: "admin", title: "Admin dashboard" });
 route("/admin/users", usersView, { role: "admin", title: "Users" });
+route("/admin/pipeline", pipelineView, { role: "admin", title: "Data pipeline" });
+route("/admin/pipeline/:id", pipelineRunView, { role: "admin", title: "Pipeline run" });
 
 const nav = document.getElementById("nav");
 const toggle = document.getElementById("nav-toggle");
@@ -42,11 +45,12 @@ function renderNav(path = window.location.hash.slice(1).split("?")[0]) {
     clear(nav, h("a", { href: "#/login" }, "Sign in"), h("a", { href: "#/register" }, "Register"));
   } else {
     const links = [["/dashboard", "Dashboard"], ["/tickets", "Tickets"], ["/tickets/new", "New ticket"]];
-    if (session.hasRole("admin")) links.push(["/admin", "Admin"], ["/admin/users", "Users"]);
+    if (session.hasRole("admin")) links.push(["/admin", "Admin"], ["/admin/users", "Users"], ["/admin/pipeline", "Pipeline"]);
     links.push(["/profile", "Profile"]);
     clear(nav,
       links.map(([href, label]) => {
-        const active = href === "/tickets" ? path === "/tickets" || /^\/tickets\/(?!new)/.test(path) : path === href;
+        const active = href === "/tickets" ? path === "/tickets" || /^\/tickets\/(?!new)/.test(path)
+          : href === "/admin/pipeline" ? path.startsWith(href) : path === href;
         return h("a", { href: `#${href}`, class: active ? "active" : null, "aria-current": active ? "page" : null }, label);
       }),
       h("span", { class: "nav-user" }, `${user.full_name} · ${ROLE_LABELS[user.role] || user.role}`),

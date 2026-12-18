@@ -68,6 +68,24 @@ erDiagram
                string customer_name
                numeric hours_logged
                date logged_on }
+    users |o--o{ pipeline_runs : "triggered_by"
+    pipeline_runs ||--o{ pipeline_rejections : "run_id (cascade)"
+    pipeline_runs { int run_id PK
+                    string source_kind
+                    string source_name
+                    string source_checksum
+                    string status
+                    json completed_stages
+                    json metrics
+                    json log
+                    int triggered_by FK }
+    pipeline_rejections { int rejection_id PK
+                          int run_id FK
+                          int row_number
+                          string ticket_id
+                          string kind
+                          string rule
+                          json record }
 ```
 
 Solid lines are foreign keys. Dotted lines are relationships that deliberately have **no** foreign key:
@@ -154,14 +172,46 @@ A category in use cannot be deleted (the foreign key would refuse it, and the AP
 | --- | --- | --- |
 | activity_id | INTEGER | primary key |
 | ticket_id | VARCHAR(20) | NOT NULL; **no foreign key**, so history survives a delete |
-| actor_id | INTEGER | optional, FK → users (null for the seed script) |
-| action | VARCHAR(30) | NOT NULL: `created`, `updated`, `status_changed`, `priority_changed`, `assigned`, `unassigned`, `commented`, `deleted`, `seeded` |
+| actor_id | INTEGER | optional, FK → users (null for the seed script and the ticket pipeline) |
+| action | VARCHAR(30) | NOT NULL: `created`, `updated`, `status_changed`, `priority_changed`, `assigned`, `unassigned`, `commented` (without the text), `deleted`, `seeded`, `imported` (added by a pipeline run) |
 | field | VARCHAR(30) | the changed field, for change actions |
 | old_value, new_value | TEXT | readable values, cut to 200 characters; text fields (description, notes) are logged without copying their content |
 | created_at | TIMESTAMP WITH TIME ZONE | NOT NULL, default now |
 
 The history of assignments is kept here (`assigned` / `unassigned` entries), so there is no separate
 assignments table; the current assignee is `tickets.assignee_id`.
+
+### pipeline_runs (ticket pipeline: one row per run)
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| run_id | INTEGER | primary key |
+| source_kind | VARCHAR(10) | NOT NULL; CHECK in (`csv`, `json`, `api`) |
+| source_name | VARCHAR(255) | NOT NULL; the path that was run |
+| source_checksum | VARCHAR(64) | NOT NULL; SHA-256 of the file, used to skip content already loaded |
+| status | VARCHAR(20) | NOT NULL, default `running`; CHECK in (`running`, `succeeded`, `failed`, `blocked`, `skipped`) |
+| strict | BOOLEAN | NOT NULL, default false; whether the full contract thresholds applied |
+| completed_stages | JSON | NOT NULL; the checkpoint: stages finished so far |
+| failed_stage, error | VARCHAR(20), TEXT | where and why the run stopped |
+| load_attempts | INTEGER | NOT NULL, default 0 |
+| records_read, duplicates, rejected, accepted, inserted, updated, unchanged, failed | INTEGER | NOT NULL, default 0 |
+| metrics | JSON | quality metrics, gate failures, reconciliation result |
+| log | JSON | NOT NULL; `{at, stage, message}` entries |
+| triggered_by | INTEGER | optional, FK → users (null for the command line) |
+| started_at, finished_at | TIMESTAMP WITH TIME ZONE | `started_at` NOT NULL, default now |
+
+### pipeline_rejections (ticket pipeline: every row set aside)
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| rejection_id | INTEGER | primary key |
+| run_id | INTEGER | NOT NULL, FK → pipeline_runs **ON DELETE CASCADE** |
+| row_number | INTEGER | NOT NULL; 1 = the source's first data row |
+| ticket_id | VARCHAR(20) | the ID as read, if any (no foreign key: the row was not loaded) |
+| kind | VARCHAR(20) | NOT NULL; CHECK in (`duplicate`, `contract`, `business_rule`) |
+| rule | VARCHAR(40) | NOT NULL; e.g. `exact_repeat`, `contract:status`, `closed_in_app` ([DATA_CONTRACTS.md](DATA_CONTRACTS.md)) |
+| reason | TEXT | NOT NULL; readable explanation |
+| record | JSON | NOT NULL; the row exactly as received |
 
 ### worklogs (Module 8)
 
@@ -186,6 +236,10 @@ assignments table; the current assignee is `tickets.assignee_id`.
 | ix_ticket_activity_ticket_id | ticket_activity(ticket_id) | a ticket's history |
 | ix_ticket_activity_created_at | ticket_activity(created_at) | the newest activity first |
 | ix_worklogs_ticket_ref | worklogs(ticket_ref) | reconciliation joins (Module 8) |
+| ix_pipeline_runs_started_at | pipeline_runs(started_at) | run history, newest first |
+| ix_pipeline_runs_source_checksum | pipeline_runs(source_checksum) | "already loaded?" on every run and source listing |
+| ix_pipeline_rejections_run_id_row_number | pipeline_rejections(run_id, row_number) | a run's rejected rows in source order |
+| ix_pipeline_rejections_rule | pipeline_rejections(rule) | rejections by rule (error summary) |
 
 Primary keys and UNIQUE rules (`username`, `email`, `customers.name`, `categories.name`) are indexed by the database itself.
 
@@ -199,12 +253,14 @@ Primary keys and UNIQUE rules (`username`, `email`, `customers.name`, `categorie
 | 4 | c66c1184606f | add users and categories | ticket management |
 | 5 | 32459e2c7dac | add ticket management columns, five statuses, priorities, their indexes | ticket management |
 | 6 | 929260df3cf2 | add ticket_comments and ticket_activity | ticket management |
+| 7 | 2f1116692cbf | add pipeline_runs and pipeline_rejections | ticket pipeline |
 
 Every change is **backward compatible** (Module 7's expand step): new columns are optional or filled by a
 server default, so Module 7's loader, Module 12's pipeline and API v1 keep working unchanged.
 
 Migration 5 is partly written by hand, because autogenerate cannot see CHECK rules. On SQLite it
-rebuilds the table in batch mode (`recreate="always"`). SQLite cannot add a column with a
+rebuilds the table in batch mode (`recreate="always"`); on PostgreSQL it alters the table in place, so
+`alembic upgrade head --sql` can print the SQL for review. SQLite cannot add a column with a
 `CURRENT_TIMESTAMP` default, or change a CHECK rule, in place. Its downgrade first folds the new statuses
 into the nearest old ones (`pending` → `in_progress`, `closed` → `resolved`), then restores the
 three-status rule.
@@ -222,9 +278,10 @@ uv run alembic history             # list them
 
 | Command | What it does |
 | --- | --- |
-| `uv run python -m app.load` | Replaces customers and tickets with the 30 reference tickets in `data/tickets_db.csv` (Module 7). Comments on replaced tickets go with them (cascade). Use it to reset the course data. |
+| `uv run python -m app.load` | Replaces customers and tickets with the 30 reference tickets in `data/tickets_db.csv` (Module 7), clearing comments and history too. It refuses while the app holds its own tickets (`T-1000`+) or comments; `--force` resets anyway. |
 | `uv run python -m app.seed` | Creates the bootstrap accounts from `config/users.json`, the six default categories, and **demo data**: titles, descriptions, priorities, categories and assignees for tickets that have no title yet, plus a few comments. Safe to run again; it never overwrites a ticket that already has a title. |
 | `uv run python -m app.seed --no-demo` | Accounts and categories only. |
+| `uv run python -m app.etl run <file>` | The ticket pipeline: validates a feed and upserts the accepted rows into tickets, with history entries and a run record. Owns the same four fields. See [PIPELINE_DOCUMENTATION.md](PIPELINE_DOCUMENTATION.md). |
 | `uv run python -m app.pipeline backfill --start 2026-12-14 --end 2026-12-16` | Module 12's pipeline: upserts landed changes into tickets. It owns only `customer_id`, `estimate_hours`, `opened_on` and `status`, so ticket-management fields survive every rerun. |
 
 ## 6. Transactions and integrity

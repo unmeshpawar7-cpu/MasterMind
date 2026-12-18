@@ -77,6 +77,10 @@ ticket-management-system/
 ├── PROJECT_ARCHITECTURE.md                      This file
 ├── DATABASE_DESIGN.md                           Tables, keys, rules, indexes, migrations
 ├── API_DOCUMENTATION.md                         Every endpoint, with roles and examples
+├── LOGIC.md                                     How each feature works, with its files, functions and tables
+├── PIPELINE_DOCUMENTATION.md                    Running, monitoring and recovering the ticket pipeline
+├── DATA_CONTRACTS.md                            The feed rules as the pipeline enforces them
+├── PROJECT_GAP_ANALYSIS.md                      Course requirements against the project; gaps closed
 │
 ├── config/users.json                            Bootstrap accounts with hashed training passwords (Module 15)
 ├── contracts/tickets.md                         Data contract with the helpdesk export (Module 10)
@@ -93,7 +97,7 @@ ticket-management-system/
 │   └── landing/                                 Working folder for landed data (not committed)
 │
 ├── sql/                                         q1–q7 (Module 6), recon/ (Module 8), transform/ (Module 9)
-├── migrations/                                  Alembic environment and six versioned migrations
+├── migrations/                                  Alembic environment and seven versioned migrations
 │
 ├── src/app/                                     The Python package
 │   ├── config.py                                Settings from the environment and .env (Module 2, extended)
@@ -109,6 +113,10 @@ ticket-management-system/
 │   ├── sources.py, pull.py                      File and API ingestion (Module 11)
 │   ├── pipeline.py                              Rerunnable pipeline with upserts and checkpoints (Module 12)
 │   ├── seed.py                                  Development seed: accounts, categories, demo content
+│   ├── etl/                                     The ticket pipeline (python -m app.etl), built on Modules 8-12
+│   │   ├── stages.py                            Read, clean, duplicates, contract, business rules, quality gate (pandas only)
+│   │   ├── store.py                             SQL: run records, rejected rows, upsert with history, reconciliation
+│   │   └── runner.py                            Stage order, checkpoints, retries, resume, the command line
 │   ├── api/
 │   │   ├── main.py                              App factory: wiring only (state, routers, middleware, errors, UI)
 │   │   ├── errors.py                            AppError, the one error shape, exception handlers
@@ -119,12 +127,14 @@ ticket-management-system/
 │   │   ├── store.py                             In-memory store for the v1 contract checker (Module 14)
 │   │   ├── repository.py                        v1 repository on the database (Module 15)
 │   │   ├── v1.py                                v1 endpoints, models and /token (Modules 14, 15)
-│   │   ├── services/                            auth, users, tickets, categories, dashboard, activity, login_limiter
+│   │   ├── services/                            auth, users, tickets, categories, dashboard (and analytics), activity,
+│   │   │                                        login_limiter, pipeline (monitoring and starting runs)
 │   │   ├── repositories/                        users, tickets, comments, categories, customers, activity, common
 │   │   └── v2/
 │   │       ├── __init__.py                      The /api/v2 router
 │   │       ├── schemas.py                       Request and response models (Pydantic)
-│   │       └── routers/                         auth, users, tickets, categories, dashboard
+│   │       ├── pipeline_schemas.py              Models for pipeline monitoring and ticket analytics
+│   │       └── routers/                         auth, users, tickets, categories, dashboard, pipeline
 │   └── web/                                     The browser UI (additional functionality)
 │       ├── index.html, favicon.svg              Single page shell
 │       ├── css/styles.css                       Responsive styles, light and dark
@@ -132,15 +142,16 @@ ticket-management-system/
 │           ├── app.js, router.js                Start-up, navigation, hash routes with role guards
 │           ├── api.js, lookups.js               API client and session; cached categories and agents
 │           ├── ui.js, permissions.js            DOM helpers (text only), formatting, meters; UI-side permissions
-│           └── views/                           auth, dashboard, tickets, ticket-form, ticket-detail, users, profile, admin
+│           └── views/                           auth, dashboard, tickets, ticket-form, ticket-detail, users, profile, admin,
+│                                                pipeline (run history, run detail, rejected rows)
 │
 ├── tools/mock_api.py                            Local helpdesk API for ingestion (Module 11)
-├── tests/                                       pytest: course safety net (Module 5) + API, security, migrations, UI wiring
+├── tests/                                       pytest: course safety net (Module 5) + API, security, migrations, pipeline, UI wiring
 ├── check_*.py                                   The course's self-checkers, one per lab (Modules 3–15)
 └── review_v02.py                                The Gate 2 pipeline review (Module 13)
 ```
 
-Generated at run time and never committed: `db/`, `reports/`, `state/`, `data/landing/`, `data/stage/`,
+Generated at run time and never committed (`data/stage/runs/` holds each pipeline run's checkpoint files): `db/`, `reports/`, `state/`, `data/landing/`, `data/stage/`,
 `data/quarantine/`, `data/*_validated.csv`, `.venv/`, `.env`.
 
 ## 4. Request flow example: changing a ticket's status

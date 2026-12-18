@@ -169,8 +169,15 @@ export function pager({ total, limit, offset }, onPage) {
       h("button", { type: "button", disabled: offset + limit >= total, on: { click: () => onPage(offset + limit) } }, "Next")));
 }
 
+// A stat tile: a label and one figure, optionally a link.
+export function statTile(label, value, href) {
+  const shown = typeof value === "number" ? value.toLocaleString() : value;
+  const body = [h("div", { class: "tile-label" }, label), h("div", { class: "tile-value" }, shown)];
+  return href ? h("a", { class: "tile", href }, body) : h("div", { class: "tile" }, body);
+}
+
 // A meter list: name, bar, figure. One series in one hue, so no legend; the figures are the table view.
-export function meterList(rows, { onSelect } = {}) {
+export function meterList(rows, { onSelect, unit = "tickets" } = {}) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   const total = rows.reduce((sum, r) => sum + r.value, 0);
   return h("ul", { class: "meters" }, rows.map((row) => {
@@ -179,7 +186,7 @@ export function meterList(rows, { onSelect } = {}) {
     fill.style.width = `${(row.value / max) * 100}%`;
     const track = h("span", {
       class: "meter-track", tabindex: "0", role: "img",
-      "aria-label": `${row.label}: ${row.value} (${share}%)`, dataset: { tip: `${row.label}: ${row.value} tickets, ${share}%` },
+      "aria-label": `${row.label}: ${row.value} (${share}%)`, dataset: { tip: `${row.label}: ${row.value} ${unit}, ${share}%` },
       on: onSelect ? { click: () => onSelect(row), keydown: (e) => { if (e.key === "Enter") onSelect(row); } } : {},
     }, fill);
     return h("li", { class: "meter" }, h("span", { class: "meter-name" }, row.label), track,
@@ -201,6 +208,7 @@ export function describeActivity(item) {
     case "assigned": return item.old_value ? `reassigned from ${item.old_value} to ${item.new_value}` : `assigned to ${item.new_value}`;
     case "unassigned": return `removed the assignee ${item.old_value || ""}`.trim();
     case "seeded": return "demo details added by the seed script";
+    case "imported": return `added by the data pipeline (${item.new_value})`;
     case "status_changed":
     case "priority_changed":
     case "updated": {

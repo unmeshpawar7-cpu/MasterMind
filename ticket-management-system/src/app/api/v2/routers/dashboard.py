@@ -3,6 +3,7 @@ from fastapi import APIRouter, Query
 
 from app.api.deps import Activity, Admin, Dashboards, SignedIn
 from app.api.errors import responses
+from app.api.v2.pipeline_schemas import AnalyticsOut
 from app.api.v2.schemas import ActivityOut, ActivityPage, AdminOverviewOut, DashboardOut, next_offset
 
 router = APIRouter(tags=["v2: dashboards and activity"])
@@ -14,6 +15,13 @@ def dashboard(user: SignedIn, dashboards: Dashboards) -> dict:
     summary = dashboards.summary(user)
     summary["recent_activity"] = [ActivityOut.from_row(r) for r in summary["recent_activity"]]
     return summary
+
+
+@router.get("/dashboard/analytics", response_model=AnalyticsOut, responses=responses(401))
+def analytics(user: SignedIn, dashboards: Dashboards) -> dict:
+    """Tickets created and resolved per week, open backlog by age, tickets per category and time to resolve.
+    Same scope as the dashboard: all tickets for viewers and up, own tickets for requesters."""
+    return dashboards.analytics(user)
 
 
 @router.get("/admin/overview", response_model=AdminOverviewOut, responses=responses(401, 403))

@@ -1,7 +1,8 @@
 """The database schema: tables, keys and rules.
 
 Modules 7 and 8 built customers, tickets and worklogs. The ticket management tables (users, categories,
-ticket_comments, ticket_activity) and the extra ticket columns were added the backward-compatible way:
+ticket_comments, ticket_activity), the pipeline run log (pipeline_runs, pipeline_rejections) and the extra
+ticket columns were added the backward-compatible way:
 every new ticket column is optional or has a server default, so the course loader, pipeline and v1 API
 keep working unchanged.
 
@@ -10,8 +11,8 @@ See the SQL it means:  uv run python -m app.schema   (or: ... -m app.schema post
 """
 import sys
 
-from sqlalchemy import (Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, MetaData,
-                        Numeric, String, Table, Text, func, true)
+from sqlalchemy import (JSON, Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer,
+                        MetaData, Numeric, String, Table, Text, false, func, true)
 from sqlalchemy.schema import CreateIndex, CreateTable
 
 # Fixed names for keys and rules, so every database and every migration agrees.
@@ -129,6 +130,59 @@ ticket_activity = Table(
 )
 Index("ix_ticket_activity_ticket_id", ticket_activity.c.ticket_id)
 Index("ix_ticket_activity_created_at", ticket_activity.c.created_at)
+
+# One row per pipeline run (app.etl): where the data came from, how far it got, and what it did.
+RUN_STATUSES = ("running", "succeeded", "failed", "blocked", "skipped")
+SOURCE_KINDS = ("csv", "json", "api")
+REJECTION_KINDS = ("duplicate", "contract", "business_rule")
+pipeline_runs = Table(
+    "pipeline_runs",
+    metadata,
+    Column("run_id", Integer, primary_key=True),
+    Column("source_kind", String(10), nullable=False),
+    Column("source_name", String(255), nullable=False),
+    Column("source_checksum", String(64), nullable=False),
+    Column("status", String(20), nullable=False, server_default="running"),
+    Column("strict", Boolean, nullable=False, server_default=false()),
+    Column("completed_stages", JSON, nullable=False),
+    Column("failed_stage", String(20), nullable=True),
+    Column("error", Text, nullable=True),
+    Column("load_attempts", Integer, nullable=False, server_default="0"),
+    Column("records_read", Integer, nullable=False, server_default="0"),
+    Column("duplicates", Integer, nullable=False, server_default="0"),
+    Column("rejected", Integer, nullable=False, server_default="0"),
+    Column("accepted", Integer, nullable=False, server_default="0"),
+    Column("inserted", Integer, nullable=False, server_default="0"),
+    Column("updated", Integer, nullable=False, server_default="0"),
+    Column("unchanged", Integer, nullable=False, server_default="0"),
+    Column("failed", Integer, nullable=False, server_default="0"),
+    Column("metrics", JSON, nullable=True),
+    Column("log", JSON, nullable=False),
+    Column("triggered_by", Integer, ForeignKey("users.user_id"), nullable=True),
+    Column("started_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("finished_at", DateTime(timezone=True), nullable=True),
+    CheckConstraint(f"status IN ({_in(RUN_STATUSES)})", name="status_allowed"),
+    CheckConstraint(f"source_kind IN ({_in(SOURCE_KINDS)})", name="source_kind_allowed"),
+)
+Index("ix_pipeline_runs_started_at", pipeline_runs.c.started_at)
+Index("ix_pipeline_runs_source_checksum", pipeline_runs.c.source_checksum)
+
+# Every source row a run set aside, with the rule it broke. Deleted with its run.
+pipeline_rejections = Table(
+    "pipeline_rejections",
+    metadata,
+    Column("rejection_id", Integer, primary_key=True),
+    Column("run_id", Integer, ForeignKey("pipeline_runs.run_id", ondelete="CASCADE"), nullable=False),
+    Column("row_number", Integer, nullable=False),
+    Column("ticket_id", String(20), nullable=True),
+    Column("kind", String(20), nullable=False),
+    Column("rule", String(40), nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("record", JSON, nullable=False),
+    CheckConstraint(f"kind IN ({_in(REJECTION_KINDS)})", name="kind_allowed"),
+)
+Index("ix_pipeline_rejections_run_id_row_number", pipeline_rejections.c.run_id, pipeline_rejections.c.row_number)
+Index("ix_pipeline_rejections_rule", pipeline_rejections.c.rule)
 
 
 # A second source, as it arrives from outside: no foreign key on purpose.

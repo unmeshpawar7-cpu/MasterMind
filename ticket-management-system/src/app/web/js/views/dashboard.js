@@ -2,13 +2,11 @@
 import { api, session } from "../api.js";
 import { navigate } from "../router.js";
 import {
-  PRIORITY_LABELS, STATUS_LABELS, describeActivity, emptyState, errorState, h, loading, meterList, personName, timeEl,
+  PRIORITY_LABELS, STATUS_LABELS, clear, describeActivity, emptyState, errorState, h, loading, meterList, personName, statTile,
+  timeEl,
 } from "../ui.js";
 
-function tile(label, value, href) {
-  const body = [h("div", { class: "tile-label" }, label), h("div", { class: "tile-value" }, Number(value).toLocaleString())];
-  return href ? h("a", { class: "tile", href }, body) : h("div", { class: "tile" }, body);
-}
+const tile = (label, value, href) => statTile(label, Number(value), href);
 
 export function activityList(items, { showTicket = true } = {}) {
   if (!items.length) return emptyState("No activity yet.");
@@ -64,5 +62,30 @@ export async function dashboardView(ctx) {
         meterList(statusRows, { onSelect: (row) => navigate(list({ status: row.key })) })),
       h("section", { class: "card" }, h("h2", {}, "Tickets by priority"),
         meterList(priorityRows, { onSelect: (row) => navigate(list({ priority: row.key })) }))),
-    h("section", { class: "card" }, h("h2", {}, "Recent activity"), activityList(data.recent_activity)));
+    h("section", { class: "card" }, h("h2", {}, "Recent activity"), activityList(data.recent_activity)),
+    analyticsSection(ctx));
+}
+
+// Trends from the tickets and their history, loaded after the counts so the page shows at once.
+function analyticsSection(ctx) {
+  const section = h("section", { class: "card", "aria-label": "Ticket analytics" }, h("h2", {}, "Ticket analytics"), loading());
+  const weekLabel = (iso) => `Week of ${new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+  const hours = (value) => (value === null ? "—" : `${value} h`);
+  api("/dashboard/analytics").then((a) => {
+    if (!ctx.isCurrent()) return;
+    clear(section, h("h2", {}, "Ticket analytics"),
+      h("div", { class: "tiles" },
+        statTile("Resolved in the app", a.resolution.resolved_tickets),
+        statTile("Average time to resolve", hours(a.resolution.average_hours)),
+        statTile("Median time to resolve", hours(a.resolution.median_hours))),
+      h("div", { class: "grid grid-2" },
+        h("div", {}, h("h3", {}, "Created per week"), meterList(a.weeks.map((w) => ({ label: weekLabel(w.week_start), value: w.created })))),
+        h("div", {}, h("h3", {}, "Resolved or closed per week"), meterList(a.weeks.map((w) => ({ label: weekLabel(w.week_start), value: w.resolved })))),
+        h("div", {}, h("h3", {}, "Open tickets by age"), meterList(a.backlog_age)),
+        h("div", {}, h("h3", {}, "Tickets by category"),
+          a.by_category.length ? meterList(a.by_category) : emptyState("No tickets yet."))));
+  }).catch((error) => {
+    if (ctx.isCurrent()) clear(section, h("h2", {}, "Ticket analytics"), errorState(error, () => section.replaceWith(analyticsSection(ctx))));
+  });
+  return section;
 }

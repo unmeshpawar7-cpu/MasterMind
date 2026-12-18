@@ -3,7 +3,11 @@
 This plan maps every concept from Modules 4 to 15 of the *Zero to Production* programme onto the
 Ticket Management System (the programme's "Support ticket triage" app, Option 2 of the Day 1 vote).
 It was written after reviewing all course material for those modules and before any code was written;
-the **Status** column was updated at the end with the evidence that each part works.
+the **Status** column was updated at the end with the evidence that each part works. Module 3's record
+model is used as a dependency throughout.
+
+A later review (see [PROJECT_GAP_ANALYSIS.md](PROJECT_GAP_ANALYSIS.md)) joined the data modules into one
+ticket pipeline, `app.etl`, which feeds the application. [LOGIC.md](LOGIC.md) explains how every part works.
 
 ## 1. What was reviewed
 
@@ -113,8 +117,8 @@ project's test suite (evidence in section 6).
 | | |
 | --- | --- |
 | Concepts | Idempotency; newest version per ID; upserts (`ON CONFLICT DO UPDATE`); one transaction per load; checkpoints per step; recording failures with exit codes; resuming; backfills oldest first |
-| In the TMS | `pipeline.py` moves landed changes into the `tickets` table: extract → transform → load (upsert) → report, with state in `state/runs/`. Upserts touch only the columns the source owns, so ticket-management fields (title, priority, assignee …) survive every rerun |
-| Files | `src/app/pipeline.py`, `data/fixtures/tickets_api_landing.csv`, `check_pipeline.py`, `tests/test_v1_and_data_layer.py` |
+| In the TMS | `pipeline.py` moves landed changes into the `tickets` table: extract → transform → load (upsert) → report, with state in `state/runs/`. Upserts touch only the columns the source owns, so ticket-management fields (title, priority, assignee …) survive every rerun. The ticket pipeline `app.etl` applies the same ideas to every feed, with the Module 9–10 checks before the load. Its checkpoints and run log live in the database (`pipeline_runs`, `pipeline_rejections`), and failed runs can be resumed |
+| Files | `src/app/pipeline.py`, `src/app/etl/`, `data/fixtures/tickets_api_landing.csv`, `check_pipeline.py`, `tests/test_v1_and_data_layer.py`, `tests/test_etl.py` |
 | Depends on | Module 11 landing file, Module 7 schema |
 | Status | Implemented |
 
@@ -246,14 +250,23 @@ All results below were produced on 18 December 2026 on Windows 11 with Python 3.
 | 10 | `check_contract.py` | 7 of 7 |
 | 11 | `check_ingest.py` | 7 of 7 |
 | 12 | `check_pipeline.py` | 7 of 7 |
-| 13 | `review_v02.py` (Gate 2 review) | 10 of 10, PASS. The hygiene line passes because nothing is committed yet; `.gitignore` covers every path it checks |
+| 13 | `review_v02.py` (Gate 2 review) | 10 of 10, PASS, including the hygiene line with the project committed on branch TEST1 (no state, landing, stage, reports, databases or tokens tracked) |
 | 14 | `check_api.py` | 7 of 7 |
 | 15 | `check_access.py` | 7 of 7 |
 
 ### Project test suite
 
-`uv run pytest`: **110 passed** on SQLite, and **110 passed** with `TEST_DATABASE_URL` pointing at a
-PostgreSQL 18 database. The suites cover registration, login, logout and token revocation, password
+`uv run pytest`: **138 passed** on SQLite, and **138 passed** with `TEST_DATABASE_URL` pointing at a
+PostgreSQL 18 database. The pipeline suites (`test_etl.py`, `test_api_pipeline.py`) cover:
+- CSV, JSON and API sources; duplicates, contract and business-rule rejections with reasons
+- the quality gate (feed and strict)
+- skipping already-loaded content, and forced reruns that change nothing
+- retry after a transient database error; a crashed load that writes nothing, then resume
+- a changed source refused on resume; reconciliation failures; the command line
+- admin-only access, path checks and resume through the API
+- dashboard analytics compared with the database
+
+The earlier suites cover registration, login, logout and token revocation, password
 change, login limiting, roles and ownership, ticket CRUD, search, filters, sorting and paging, assignment,
 comments, activity history, dashboards, admin user and category management, the v1 contract, pipeline
 compatibility, seeding, migrations (upgrade, `alembic check`, downgrade with data, upgrade again), error
@@ -261,9 +274,13 @@ shapes and security headers, and the UI wiring (modules exist, no HTML injection
 
 ### Database
 
-Migrations were run on SQLite and on PostgreSQL 18: `upgrade head`, `alembic check` (no differences),
-`downgrade` to before ticket management (new statuses folded), `downgrade base`, `upgrade head`, then
-`app.load` and `app.seed`.
+Migrations were run on SQLite and on PostgreSQL 18:
+1. `upgrade head`, then `alembic check` (no differences).
+2. `downgrade` to before ticket management (new statuses folded), then `downgrade base`.
+3. `upgrade head` again, then `app.load` and `app.seed`.
+
+The pipeline migration (`2f1116692cbf`) was also downgraded and upgraded again on both. On PostgreSQL,
+`alembic upgrade base:head --sql` now prints the full script.
 
 ### Running application and browser walk-through
 
@@ -282,8 +299,22 @@ of the project) completed these flows with no script errors:
 
 The only failed request in the final run was the deliberate wrong password.
 
+A second scripted session checked the pipeline screens and analytics on the development database. It completed with no
+console errors and no failed requests:
+- As an admin: the dashboard's ticket analytics, and the Pipeline page with its tiles, rule summary and run history.
+- Running a source from the form, then the run page (stages, log, data quality, reconciliation).
+- A blocked run, filtered to its duplicate rows.
+- Resuming a failed run.
+- The Pipeline link hidden from a support agent.
+- The page at 390 px with no sideways scrolling.
+
+It found two UI defects, both fixed:
+- A request answered after a new sign-in could clear the new session (`api.js` now compares tokens).
+- A resume that finished after the user left the page redrew over the next page (`pipeline.js` now checks the route is still current).
+
 ### Not verified
 
 - Concurrency under load: the login limiter is per process, and simultaneous ticket creation relies on
   the primary key plus a retry.
 - The UI in browsers other than Microsoft Edge (Chromium).
+- Pipeline feeds much larger than the course files, and two pipeline runs at the same time.

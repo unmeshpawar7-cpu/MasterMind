@@ -1,9 +1,11 @@
 # Ticket Management System
 
-A support ticket triage and management system, built by following Modules 4 to 15 of the
+A support ticket triage and management system, built by following Modules 3 to 15 of the
 *Zero to Production* programme. It has three parts that share one database:
 
-- **A data layer** that loads, cleans, validates, ingests and reconciles helpdesk tickets (Modules 4–13).
+- **A data layer** that loads, cleans, validates, ingests and reconciles helpdesk tickets (Modules 3–13),
+  joined up into one **ticket pipeline** (`app.etl`) that loads CSV, JSON and API feeds into the app with a
+  contract, a quality gate, duplicate and rejected-row tracking, retries, resume and a run log.
 - **A REST API**: v1 is the course contract, v2 is full ticket management, with accounts, roles,
   comments, activity history and dashboards (Modules 14–15).
 - **A browser UI**, served by the API, for requesters, support agents and admins.
@@ -14,6 +16,10 @@ A support ticket triage and management system, built by following Modules 4 to 1
 | [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) | Stack, layers, folder structure, security design |
 | [DATABASE_DESIGN.md](DATABASE_DESIGN.md) | Tables, keys, rules, indexes, migrations, seed data |
 | [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Every endpoint, roles, request and response shapes |
+| [LOGIC.md](LOGIC.md) | How every feature works, with its files, functions and tables |
+| [PIPELINE_DOCUMENTATION.md](PIPELINE_DOCUMENTATION.md) | Running, monitoring and recovering the ticket pipeline |
+| [DATA_CONTRACTS.md](DATA_CONTRACTS.md) | The feed rules as enforced: contract, duplicates, business rules, quality gate |
+| [PROJECT_GAP_ANALYSIS.md](PROJECT_GAP_ANALYSIS.md) | Course requirements against this project, gaps found and how they were closed |
 
 ## Features
 
@@ -26,7 +32,11 @@ A support ticket triage and management system, built by following Modules 4 to 1
 - Comments, plus a field-by-field activity history for every ticket. History survives deletion.
 - A dashboard with counts by status and priority, high-priority, assigned and unassigned work, and recent
   activity. An admin dashboard adds users by role, open tickets per agent and tickets per category.
+- Ticket analytics: tickets created and resolved per week, open backlog by age, tickets per category, and
+  average and median time to resolve.
 - Admin tools for users (create, change role, deactivate, reset password), categories and the activity monitor.
+- A data pipeline screen for admins: run a feed, follow its stages and log, see data-quality metrics, rejected
+  rows with their reasons, rejections by rule across runs, and resume a failed run.
 
 ## Technology stack
 
@@ -60,6 +70,7 @@ uv run python -c "import secrets; print(secrets.token_hex(32))"    # paste the r
 | --- | --- | --- |
 | `JWT_SECRET` | none (required) | At least 32 characters; signs the login tokens. Without it, logins fail with a clear error |
 | `DATABASE_URL` | `sqlite:///db/dev.db` | e.g. `postgresql://app:secret@localhost:5432/tickets` |
+| `APP_ENV` | `dev` | `prod` stops accounts in `config/users.json` from signing in before the seed has copied them into the database |
 | `TOKEN_MINUTES` | 30 | How long a token lasts |
 | `ALLOW_REGISTRATION` | true | Set to false to allow only admin-created accounts |
 | `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_SECONDS` | 5, 900 | Failed logins per username before a 429 |
@@ -109,7 +120,7 @@ New requester accounts can be registered from the sign-in page. To add a bootstr
 ## Running the tests
 
 ```bash
-uv run pytest                        # 110 tests: course safety net + API, security, migrations, UI wiring
+uv run pytest                        # 138 tests: course safety net, API, security, migrations, pipeline, UI wiring
 ```
 
 To run the same suite on PostgreSQL, point it at an **empty, disposable** database; it is wiped for every test:
@@ -146,10 +157,22 @@ On Windows, set `PYTHONUTF8=1` first (`$env:PYTHONUTF8 = "1"` in PowerShell), be
 The pipeline reads `data/landing/tickets_api.csv`. Landing data is not committed, so on a fresh checkout
 copy the course's landing file first: `cp data/fixtures/tickets_api_landing.csv data/landing/tickets_api.csv`.
 
+## The ticket pipeline
+
+```bash
+uv run python -m app.etl run data/inbox/tickets_2026-12-13.csv     # also .json files and data/landing extracts
+uv run python -m app.etl runs                                       # run history
+uv run python -m app.etl show 1                                     # counts, log and rejected rows of run 1
+uv run python -m app.etl resume 1                                   # continue a failed run
+```
+
+Admins can do the same from **Pipeline** in the UI. See [PIPELINE_DOCUMENTATION.md](PIPELINE_DOCUMENTATION.md).
+
 ## Project layout
 
 ```text
 src/app/            the Python package: data layer, schema, seed
+src/app/etl/        the ticket pipeline: stages, run store, runner
 src/app/api/        the API: app factory, v1, v2 routers, services, repositories, security
 src/app/web/        the browser UI
 migrations/         Alembic migrations
@@ -165,6 +188,10 @@ See [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) for the full tree.
 - The login limiter and token revocation are per account and server side. The limiter's counts live in
   the server process, so they reset on restart and are not shared between several server processes.
 - Signing out ends **every** session of the account: tokens carry only the four course claims (no token ID).
-- Changes made through API v1 or the Module 12 pipeline are not written to the activity log.
+- Changes made through API v1 or the course's Module 12 pipeline (`app.pipeline`) are not written to the
+  activity log; changes made by the ticket pipeline (`app.etl`) are.
+- Pipeline runs started from the UI run inside the request: fine for the course's feeds (a few hundred rows),
+  not for large files. Two runs at the same time are not prevented. See
+  [PROJECT_GAP_ANALYSIS.md](PROJECT_GAP_ANALYSIS.md#5-decisions-and-remaining-limits).
 - The UI has no automated tests in the pytest suite (that would need a browser dependency); it was checked
   end to end in a browser during development (see the implementation plan, section 6).

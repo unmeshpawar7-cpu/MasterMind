@@ -196,8 +196,36 @@ Usernames listed in `config/users.json` are reserved for those bootstrap account
 | `GET /dashboard` | user | `scope` (`all` for viewers and up, `mine` for requesters), `counts` (`total`, `open`, `high_priority_open`, `assigned_to_me`, `unassigned_open`), `by_status`, `by_priority`, `recent_activity` (10) |
 | `GET /admin/overview` | admin | `users` (`by_role`, `active`, `inactive`), `workload` (open tickets per active agent), `by_category` |
 | `GET /activity` | admin | `ActivityPage`, newest first; filters `ticket_id`, `actor_id`, `action`, `limit` (default 25), `offset` |
+| `GET /dashboard/analytics` | user | `scope`; `weeks` (8 × `week_start`, `created`, `resolved`); `backlog_age` (open tickets by days since `opened_on`); `by_category`; `resolution` (`resolved_tickets`, `average_hours`, `median_hours`). Requesters: own tickets only |
 
-## 7. API v1 (course contract)
+Pipeline changes appear in `/activity` and a ticket's history with `actor: null` and the actions `imported`,
+`updated` or `status_changed`.
+
+## 7. Data pipeline: `/api/v2/pipeline`
+
+Admins only (401 without a token, 403 below admin). How runs work is in [PIPELINE_DOCUMENTATION.md](PIPELINE_DOCUMENTATION.md).
+
+| Method and path | Answer |
+| --- | --- |
+| `GET /pipeline/summary` | `runs` (count per status), `totals` (sums of `records_read`, `duplicates`, `rejected`, `accepted`, `inserted`, `updated`, `unchanged`, `failed`), `rejections_by_rule` (`kind`, `rule`, `n`), `recent_runs` (10) |
+| `GET /pipeline/sources` | the files that may be run: `path`, `kind` (`csv`, `json`, `api`), `size_bytes`, `modified_at`, `loaded_by_run` (the succeeded run that loaded this exact content, or null) |
+| `GET /pipeline/runs` | `PipelineRunPage`, newest first; `status` filter, `limit` (1–100, default 20), `offset` |
+| `POST /pipeline/runs` | body `{"source": "<a path from /sources>", "strict": false, "force": false}`; runs it now; **201** + `Location` with the run, whatever its status (`succeeded`, `blocked`, `failed`, `skipped`). 400 for a path not in `/sources` |
+| `GET /pipeline/runs/{run_id}` | `PipelineRunOut`; 404 if unknown |
+| `POST /pipeline/runs/{run_id}/resume` | continues a failed run from its checkpoint; 409 if the run is not failed or running |
+| `GET /pipeline/runs/{run_id}/rejections` | `RejectionPage` ordered by row: `row_number`, `ticket_id`, `kind` (`duplicate`, `contract`, `business_rule`), `rule`, `reason`, `record` (the row as received); `kind` filter, `limit` (1–200, default 50), `offset` |
+
+`PipelineRunOut` fields:
+
+| Group | Fields |
+| --- | --- |
+| Identity and source | `run_id`, `source_kind`, `source_name`, `source_checksum`, `strict` |
+| Progress | `status`, `completed_stages`, `failed_stage`, `error`, `load_attempts` |
+| Counts | `records_read`, `duplicates`, `rejected`, `accepted`, `inserted`, `updated`, `unchanged`, `failed` |
+| Detail | `metrics` (quality figures, gate failures, reconciliation), `log` (`at`, `stage`, `message`) |
+| Who and when | `triggered_by_username`, `started_at`, `finished_at` |
+
+## 8. API v1 (course contract)
 
 Unchanged from Modules 14 and 15 and verified by `check_api.py` and `check_access.py`:
 
