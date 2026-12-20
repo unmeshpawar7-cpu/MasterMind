@@ -1,5 +1,5 @@
 // Start the app: navigation, routes and session events.
-import { api, session } from "./api.js";
+import { api, displayName, refreshUser, session } from "./api.js";
 import { navigate, route, start } from "./router.js";
 import { ROLE_LABELS, clear, h, toast } from "./ui.js";
 import { adminView } from "./views/admin.js";
@@ -45,7 +45,7 @@ function initials(name) {
 }
 
 function userChip(user) {
-  const name = user.full_name || user.username;
+  const name = displayName(user);
   const role = ROLE_LABELS[user.role] || user.role;
   return h("a", { href: "#/profile", class: `user-chip role-${user.role}`, title: `${name} (${role}): your profile` },
     h("span", { class: "avatar", "aria-hidden": "true" }, initials(name)),
@@ -91,3 +91,5 @@ document.querySelector(".skip-link").addEventListener("click", (event) => {
 
 renderNav();
 start();
+// A reload keeps the session from sign-in; bring its name and role up to date.
+if (session.token) refreshUser().catch(() => {});

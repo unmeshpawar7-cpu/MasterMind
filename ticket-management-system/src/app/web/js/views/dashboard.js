@@ -1,5 +1,5 @@
 // The dashboard: status and priority filters, headline counts, charts, recent activity and ticket analytics.
-import { api, session } from "../api.js";
+import { api, displayName, refreshUser, session } from "../api.js";
 import { currentQuery, navigate, replaceQuery } from "../router.js";
 import {
   PRIORITY_COLORS, PRIORITY_LABELS, STATUS_COLORS, STATUS_LABELS, barChart, chartCard, clear, columnChart, describeActivity,
@@ -50,6 +50,9 @@ export async function dashboardView(ctx) {
     priority: PRIORITY_LABELS[query.get("priority")] ? query.get("priority") : "",
   };
   const user = session.user;
+  const greeting = h("h1", {}, `Hello, ${displayName(user)}`);
+  // Greet by the name the server holds now, even if it changed since sign-in.
+  refreshUser().then((me) => { greeting.textContent = `Hello, ${displayName(me)}`; }).catch(() => {});
   const content = h("div", { class: "stack" });
   const showing = h("span", { class: "muted small", "aria-live": "polite" });
   const statusSelect = select("status", [["", "All statuses"], ...Object.entries(STATUS_LABELS)], filters.status, { "aria-label": "Status" });
@@ -131,7 +134,7 @@ export async function dashboardView(ctx) {
   view.replaceChildren(
     h("header", { class: "dash-head" },
       h("p", { class: "eyebrow" }, "Dashboard"),
-      h("h1", {}, `Hello, ${user.full_name}`),
+      greeting,
       h("p", { class: "muted" }, !session.hasRole("viewer") ? "Your tickets at a glance." : "Every ticket in the system at a glance."),
       h("a", { class: "button primary", href: "#/tickets/new" }, "New ticket")),
     h("section", { class: "card filter-bar", "aria-label": "Dashboard filters" },

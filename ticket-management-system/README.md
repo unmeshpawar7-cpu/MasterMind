@@ -191,7 +191,7 @@ See [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) for the full tree.
 - Changes made through API v1 or the course's Module 12 pipeline (`app.pipeline`) are not written to the
   activity log; changes made by the ticket pipeline (`app.etl`) are.
 - Pipeline runs started from the UI run inside the request, with no file-size limit: fine for the course's feeds,
-  not for large files (100,000 rows take about 10 s and 195 MB). Loads of simultaneous runs take turns. See
+  not for large files (100,000 rows take about 3 s and peak at about 195 MB of memory). Loads of simultaneous runs take turns. See
   [PROJECT_GAP_ANALYSIS.md](PROJECT_GAP_ANALYSIS.md#5-decisions-and-remaining-limits).
 - The UI has no automated tests in the pytest suite (that would need a browser dependency); it was checked
   end to end in a browser during development (see the implementation plan, section 6).

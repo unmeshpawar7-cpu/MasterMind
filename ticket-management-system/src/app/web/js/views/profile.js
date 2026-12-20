@@ -4,7 +4,7 @@ import {
   ROLE_LABELS, clearErrors, errorState, field, formValues, formatDateTime, h, loading, showFormError, showProblems,
   submitting, toast,
 } from "../ui.js";
-import { passwordProblem } from "./auth.js";
+import { nameProblem, passwordProblem, tidyName } from "./auth.js";
 
 export async function profileView(ctx) {
   const { view } = ctx;
@@ -47,7 +47,8 @@ export async function profileView(ctx) {
     event.preventDefault();
     clearErrors(details);
     const values = formValues(details);
-    if (showProblems(details, { full_name: values.full_name ? null : "Enter your name." })) return;
+    values.full_name = tidyName(values.full_name);
+    if (showProblems(details, { full_name: nameProblem(values.full_name) })) return;
     const body = {};
     if (values.full_name !== me.full_name) body.full_name = values.full_name;
     if (values.email && values.email !== (me.email || "")) body.email = values.email;

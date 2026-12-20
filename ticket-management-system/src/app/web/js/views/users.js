@@ -1,12 +1,12 @@
 // User management (admins): search, add, change role, deactivate, reset a password.
-import { api, session } from "../api.js";
+import { api, refreshUser, session } from "../api.js";
 import { forgetLookups } from "../lookups.js";
 import { replaceQuery } from "../router.js";
 import {
   ROLE_LABELS, clear, clearErrors, emptyState, errorState, field, formValues, h, loading, pager, roleBadge, select,
   showFormError, showProblems, submitting, timeEl, toast,
 } from "../ui.js";
-import { passwordProblem } from "./auth.js";
+import { nameProblem, passwordProblem, tidyName } from "./auth.js";
 
 const PAGE_SIZE = 20;
 const ROLE_OPTIONS = Object.entries(ROLE_LABELS);
@@ -37,7 +37,8 @@ function userDialog(user, onSaved) {
     event.preventDefault();
     clearErrors(form);
     const values = formValues(form);
-    const problems = { full_name: values.full_name ? null : "Enter a name." };
+    values.full_name = tidyName(values.full_name);
+    const problems = { full_name: nameProblem(values.full_name) };
     if (creating) {
       problems.username = /^[a-z0-9][a-z0-9_.-]{2,29}$/.test(values.username) ? null : "Use 3–30 lowercase letters, digits, '.', '_' or '-'.";
       problems.password = passwordProblem(values.password || "");
@@ -63,6 +64,7 @@ function userDialog(user, onSaved) {
         ? api("/users", { method: "POST", body })
         : api(`/users/${user.user_id}`, { method: "PATCH", body })));
       toast(creating ? "User added" : "User updated");
+      if (!creating && user.user_id === session.user?.user_id) refreshUser().catch(() => {});   // your own name or details
       forgetLookups();
       dialog.close();
       onSaved();

@@ -100,4 +100,4 @@ A code review on 18 December 2026 found nine defects. All were fixed and covered
 - **Loads take turns**: two runs can start at once, but each load takes a lock first, so the second compares against the first one's result and nothing is inserted or logged twice (`test_two_runs_at_once_load_one_after_the_other`). On SQLite the wait is limited by the 5 s busy timeout.
 - **A run killed mid-way** stays `running` until someone resumes it.
 - **Feed order across files**: no per-ticket source time is stored, so an older file run after a newer one sets the older values again. The history shows each change. Run files oldest first, as the course's backfill does.
-- **Not verified**: three or more runs at once, several server processes, feeds over 100,000 rows (100,000 rows took about 10 s and 195 MB on SQLite), browsers other than Edge, and screen readers.
+- **Not verified**: three or more runs at once, several server processes, feeds over 100,000 rows (100,000 rows took about 3 s on SQLite, peaking at about 195 MB of memory), browsers other than Edge, and screen readers.

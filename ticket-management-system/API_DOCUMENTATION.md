@@ -78,7 +78,11 @@ API responses carry `Cache-Control: no-store`. Created resources answer `201` wi
 | `POST /auth/me/password` | user | `current_password`, `new_password` | 200 `Token` (fresh token; other sessions end); 400 wrong current password |
 
 Rules: `username` 3–30 characters, `^[a-z0-9][a-z0-9_.-]{2,29}$` (lowercased). `email` a valid address
-(lowercased). `password` 8–128 characters with at least one letter and one digit.
+(lowercased). `password` 8–128 characters with at least one letter and one digit. `full_name` 2–100
+characters: letters in any language, spaces, apostrophes, hyphens and full stops, starting with a letter;
+runs of spaces are stored as one (`"  Jane   Doe "` → `"Jane Doe"`). The same rule applies to `PATCH /auth/me`
+and to the admin's `POST /users` and `PATCH /users/{id}`. The web app greets people by the name `GET /auth/me`
+returns, so a rename shows on their dashboard without signing in again.
 
 ```bash
 curl -s -X POST http://127.0.0.1:8000/api/v2/auth/login \

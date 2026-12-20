@@ -4,6 +4,7 @@ Requests forbid unknown fields and strip spaces (Module 14). Names differ from v
 (TicketIn, TicketOut, Page) so the v1 contract in the OpenAPI document stays exactly as published.
 """
 import re
+import unicodedata
 from datetime import date, datetime
 from typing import Annotated, ClassVar, Literal
 
@@ -26,11 +27,29 @@ def strong_password(value: str) -> str:
     return value
 
 
+NAME_MARKS = " .'’-"   # allowed between the letters of a name
+
+
+def proper_name(value: str) -> str:
+    """A person's name: letters in any language, with spaces, apostrophes, hyphens and full stops.
+    Runs of spaces become one, so "  Jane   Doe " is stored as "Jane Doe"."""
+    value = " ".join(value.split())
+    if len(value) < 2:
+        raise ValueError("must be at least 2 characters")
+    if any(not (ch.isalpha() or ch in NAME_MARKS or unicodedata.category(ch).startswith("M")) for ch in value):
+        raise ValueError("may contain only letters, spaces, apostrophes, hyphens and full stops")
+    if not value[0].isalpha():
+        raise ValueError("must start with a letter")
+    return value
+
+
 Password = Annotated[str, Field(min_length=8, max_length=128), AfterValidator(strong_password)]
 Username = Annotated[str, Field(pattern=USERNAME_PATTERN, examples=["jane.doe"],
                                 description="3-30 characters: lowercase letters, digits, '.', '_' or '-'")]
 Email = Annotated[str, Field(max_length=254, pattern=EMAIL_PATTERN, examples=["jane@example.com"])]
-FullName = Annotated[str, Field(min_length=1, max_length=100)]
+FullName = Annotated[str, Field(min_length=2, max_length=100, examples=["Jane Doe"],
+                                description="2-100 characters: letters, spaces, apostrophes, hyphens or full stops, "
+                                            "starting with a letter"), AfterValidator(proper_name)]
 
 
 class RequestModel(BaseModel):

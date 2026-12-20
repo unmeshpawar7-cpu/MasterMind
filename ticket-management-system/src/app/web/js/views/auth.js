@@ -1,10 +1,26 @@
 // Sign in and registration.
-import { api, session } from "../api.js";
+import { api, displayName, session } from "../api.js";
 import { navigate } from "../router.js";
 import { clearErrors, field, formValues, h, showFormError, showProblems, submitting, toast } from "../ui.js";
 
 const USERNAME = /^[a-z0-9][a-z0-9_.-]{2,29}$/;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+// Mirrors the server: letters in any language, with spaces, apostrophes, hyphens and full stops.
+const NAME = /^\p{L}[\p{L}\p{M} .'\u2019-]*$/u;
+
+export function tidyName(name) {
+  return name.split(/\s+/).filter(Boolean).join(" ");
+}
+
+export function nameProblem(name) {
+  if (!name) return "Enter a name.";
+  if (name.length < 2) return "Use at least 2 characters.";
+  if (name.length > 100) return "Use at most 100 characters.";
+  if (!/^\p{L}/u.test(name)) return "Start with a letter.";
+  if (!NAME.test(name)) return "Use letters, spaces, apostrophes ('), hyphens (-) or full stops (.) only.";
+  return null;
+}
 
 export function passwordProblem(password) {
   if (password.length < 8) return "Use at least 8 characters.";
@@ -38,7 +54,7 @@ export function loginView({ view, query }) {
     try {
       const result = await submitting(button, () => api("/auth/login", { method: "POST", body: values }));
       session.save(result.access_token, result.user);
-      toast(`Welcome, ${result.user.full_name}`);
+      toast(`Welcome, ${displayName(result.user)}`);
       const next = query.get("next");
       navigate(next && next.startsWith("#/") ? next : "#/dashboard");
     } catch (error) {
@@ -73,8 +89,9 @@ export function registerView({ view }) {
     clearErrors(form);
     const values = formValues(form);
     values.username = values.username.toLowerCase();
+    values.full_name = tidyName(values.full_name);
     const problems = {
-      full_name: values.full_name ? null : "Enter your name.",
+      full_name: nameProblem(values.full_name),
       username: USERNAME.test(values.username) ? null : "Use 3–30 lowercase letters, digits, '.', '_' or '-'.",
       email: EMAIL.test(values.email) ? null : "Enter a valid email address.",
       password: passwordProblem(values.password),
@@ -85,7 +102,7 @@ export function registerView({ view }) {
     try {
       const result = await submitting(button, () => api("/auth/register", { method: "POST", body }));
       session.save(result.access_token, result.user);
-      toast("Your account is ready");
+      toast(`Welcome, ${displayName(result.user)}. Your account is ready`);
       navigate("#/dashboard");
     } catch (error) {
       showFormError(form, error);

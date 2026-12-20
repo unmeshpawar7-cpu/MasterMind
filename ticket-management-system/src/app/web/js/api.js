@@ -74,3 +74,23 @@ export async function api(path, { method = "GET", body, query } = {}) {
   }
   throw apiError;
 }
+
+// The name to greet someone by.
+export function displayName(user) {
+  return (user && (user.full_name || user.username)) || "";
+}
+
+// Names and roles can change after sign-in (in Profile, or by an admin), so read them again from the server.
+// Calls made while one is under way share it.
+let refreshing = null;
+export function refreshUser() {
+  refreshing ??= (async () => {
+    const token = session.token;
+    const me = await api("/auth/me");
+    const known = session.user;
+    const changed = !known || ["user_id", "username", "full_name", "email", "role"].some((key) => known[key] !== me[key]);
+    if (token && session.token === token && changed) session.save(null, me);
+    return me;
+  })().finally(() => { refreshing = null; });
+  return refreshing;
+}
