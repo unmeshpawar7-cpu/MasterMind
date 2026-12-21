@@ -30,3 +30,39 @@ The summary counts only validated tickets. The command leaves both lab
 databases and any configured DATABASE_URL target untouched.
 
 Run `uv run pytest -q` to test the workflow and the individual components.
+
+## Modules 11-13
+
+Run the combined sample from the repository root.
+
+```powershell
+uv run python -m app.pipeline demo
+```
+
+Module 11 skips the resent inbox file and passes the three daily files through
+the quality gate. Two local mock API snapshots supply incremental updates.
+Module 12 applies them in date order to the run database and saves checkpoints
+under the run folder. SQL exports, reconciliation and summaries use the updated
+snapshot in `tickets_current.csv`. The original command without `demo` still
+processes the Module 10 batch. No external API credentials are needed for the demo.
+
+For ongoing daily imports, configure API_BASE_URL and API_TOKEN in the shell,
+migrate the intended database, then run the following commands. Backfill writes
+to the configured database. Replace the example dates with the import range.
+
+```powershell
+uv run alembic upgrade head
+uv run python -m app.pull api
+uv run python -m app.pipeline backfill --start 2026-12-14 --end 2026-12-16
+uv run python -m app.pipeline status
+```
+
+Resume a failed day with `uv run python -m app.pipeline run --date 2026-12-16`.
+Use `--force` to reprocess a completed day. These commands use the project
+landing folder and checkpoints, separate from the isolated demo.
+
+Run the Module 13 project review with `uv run python review_v02.py`.
+The review and Module 12 checker use the fixed 57-row replay fixture in
+`data/fixtures` so that pulling new data does not change the test cases.
+The [SQL lab](gate2-sql/QUESTIONS.md) has blank participant files in
+`answers/` and separate AI-generated study examples in `practice/`.

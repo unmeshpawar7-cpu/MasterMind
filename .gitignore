@@ -7,3 +7,7 @@ db/
 data/tickets_clean.csv
 data/tickets_validated.csv
 data/quarantine/tickets_quarantine.csv
+state/
+data/stage/
+data/landing/
+gate2-sql/gate2_result.json
