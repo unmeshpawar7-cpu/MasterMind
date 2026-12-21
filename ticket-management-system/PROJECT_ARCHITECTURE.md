@@ -17,6 +17,9 @@ Every technology below is the one the course teaches; nothing was added except w
 | API | FastAPI + uvicorn, OpenAPI | 14 |
 | Security | PBKDF2-SHA256 password hashes, PyJWT (HS256), OAuth2 password flow (`python-multipart`) | 15 |
 | Front end | HTML, CSS and JavaScript (ES modules) served by the API, no framework, no build step | **Additional**: no module in 4–15 covers a UI |
+| Second UI, CORS | Streamlit (`ui/streamlit_app.py`), FastAPI `CORSMiddleware` | 16 |
+| Machine learning | scikit-learn Pipelines, joblib, MLflow tracking (local `mlflow.db`) | 18, 19 |
+| LLM | `anthropic` and `openai` clients (only with a real provider), an offline stand-in, MCP SDK | 20, 21 |
 
 The front end deliberately avoids a framework and a Node.js build chain: the course has no UI module in
 this range, and plain modules keep the whole system runnable with `uv` alone.
@@ -143,11 +146,20 @@ ticket-management-system/
 │           ├── api.js, lookups.js               API client and session; cached categories and agents
 │           ├── ui.js, permissions.js            DOM helpers (text only), formatting, KPI cards, bar and column charts; UI-side permissions
 │           └── views/                           auth, dashboard, tickets, ticket-form, ticket-detail, users, profile, admin,
-│                                                pipeline (run history, run detail, rejected rows)
+│                                                pipeline (run history, run detail, rejected rows), assistant
+├── src/app/ui/client.py, ui/streamlit_app.py    Module 16: the Streamlit UI's API client and its screens
+├── src/app/reasoning.py                         Module 17: label, time split, features, baselines
+├── src/app/ml/                                  Modules 18-19: features, pipeline, tracking, train, evaluate, serve
+├── src/app/api/scoring.py, api/assistant.py     Modules 19 and 21: POST /api/v1/tickets/score, /api/v1/assistant/ask
+├── src/app/llm/                                 Modules 20-21: chunking, search, rag, client, evals, tools, agent,
+│                                                guardrails, gateway, assistant, mcp_server, mcp_client
+├── data/history/, data/handbook/, data/golden.jsonl   Model history, the assistant's handbook, golden questions
+├── docs/problem-card.md, docs/activities/, docs/module16-reading/   Modules 16-17 worksheets
 │
 ├── tools/mock_api.py                            Local helpdesk API for ingestion (Module 11)
 ├── tests/                                       pytest: course safety net (Module 5) + API, security, migrations, pipeline, UI wiring
-├── check_*.py                                   The course's self-checkers, one per lab (Modules 3–15)
+├── check_*.py                                   The course's self-checkers, one per lab (Modules 3–20);
+│                                                check_assistant.py and checkpoint.py for Module 21 (written here)
 └── review_v02.py                                The Gate 2 pipeline review (Module 13)
 ```
 

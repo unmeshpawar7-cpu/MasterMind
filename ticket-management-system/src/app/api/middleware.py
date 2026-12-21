@@ -34,6 +34,10 @@ def register_middleware(app: FastAPI) -> None:
             response.headers["Content-Security-Policy"] = UI_CSP
         if path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
+        elif path.startswith("/app"):
+            # The UI's modules must come from one release: ask the browser to revalidate each file (a cheap
+            # 304 when unchanged), so it never pairs a new page with old cached scripts after an update.
+            response.headers.setdefault("Cache-Control", "no-cache")
         log.info("%s %s -> %s in %.1f ms (request %s)", request.method, path, response.status_code,
                  elapsed_ms, request_id)
         return response

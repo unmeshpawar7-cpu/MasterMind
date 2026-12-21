@@ -41,6 +41,8 @@ def get_settings() -> dict:
         "allow_registration": env_bool("ALLOW_REGISTRATION", True),
         "login_max_failures": env_int("LOGIN_MAX_FAILURES", 5),
         "login_window_seconds": env_int("LOGIN_WINDOW_SECONDS", 900),
+        # Module 16: browser apps on other origins that may call the API (React on :5173, Angular on :4200).
+        "cors_origins": [o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173,http://localhost:4200").split(",") if o.strip()],
     }
 
 

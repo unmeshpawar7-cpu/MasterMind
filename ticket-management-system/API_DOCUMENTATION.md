@@ -252,3 +252,16 @@ Compatibility notes for v1 clients:
 - Requesters (role `user`) get 403 on v1. It exposes every ticket, so it starts at `viewer`.
 - Tickets managed through v2 may carry the statuses `pending` and `closed`.
 - v1 writes are not recorded in the activity log. That is the course's behaviour, kept so v1 stays as published.
+
+## 9. Model scoring and the assistant (Modules 19 and 21)
+
+| Method and path | Role | Notes |
+| --- | --- | --- |
+| `POST /api/v1/tickets/score` | viewer | Body: `estimate_hours` (≥ 0), `attachments` (≥ 1), `is_urgent` (0 or 1), `customer_past_breaches` (≥ 0), `queue_size` (≥ 0), `channel` (`email` or `phone`). 200 `{"score", "flag", "model", "threshold"}`; 422 on bad input; 503 until `models/final.joblib` exists |
+| `POST /api/v1/assistant/ask` | viewer | Body: `question` (3–1000 characters). 200 `{"answer", "sources", "tools", "redacted", "trace_id", "prompt_version", "route", "cached", "cost", "outcome"}`; 400 `question_refused` "Question refused: possible prompt injection"; 429 `budget_exceeded` once the day's `LLM_DAILY_BUDGET` is spent |
+| `GET /api/v1/assistant/usage` | admin | Today's spend and budget, calls, cache hits, p95 latency and the models in use |
+
+- Both use the same bearer token as v2, so the web UI's **Assistant** page calls them directly.
+- The assistant only reads (ticket counts, one ticket, the handbook). Requesters get 403 because v1 tools see every ticket.
+- Browser apps on the origins in `CORS_ORIGINS` (default `http://localhost:5173` and `http://localhost:4200`) may
+  call the API with GET, POST and PATCH and the `Authorization` and `Content-Type` headers (Module 16).

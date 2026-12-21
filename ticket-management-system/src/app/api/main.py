@@ -7,6 +7,8 @@ Needs JWT_SECRET in .env (see .env.example) and a migrated database (uv run alem
 
 - /api/v1/tickets  the course contract (Modules 14 and 15), unchanged
 - /api/v2/...      ticket management: accounts, tickets, comments, categories, dashboards, activity
+- /api/v1/tickets/score   Module 19: the deployed model scores one ticket's SLA risk
+- /api/v1/assistant/ask   Module 21: the assistant (read-only tools, guardrails, gateway, traces)
 - /token           OAuth2 password login, used by /docs
 - /app/            the browser UI (static files, no build step)
 """
@@ -14,16 +16,19 @@ import logging
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.engine import Engine
 
 from app.api import openapi_docs, v2
+from app.api.assistant import router as assistant_router
 from app.api.services.auth import bootstrap_login_allowed, only_training_accounts
 from app.api.errors import CODES, ErrorBody, ErrorDetail, register_error_handlers  # noqa: F401 (re-exported)
 from app.api.middleware import register_middleware
 from app.api.repositories import users as users_repo
 from app.api.repository import SqlRepository
+from app.api.scoring import router as scoring_router
 from app.api.services.login_limiter import LoginLimiter
 from app.api.store import Store
 from app.api.v1 import PREFIX, Page, TicketIn, TicketOut, TicketUpdate  # noqa: F401 (the v1 contract's models)
@@ -68,13 +73,18 @@ def create_app(store: Store | SqlRepository | None = None, engine: Engine | None
     app.state.login_limiter = LoginLimiter(settings["login_max_failures"], settings["login_window_seconds"])
     register_error_handlers(app)
     register_middleware(app)
+    # Module 16: browser apps on the origins in CORS_ORIGINS may call the API (outermost, so it answers preflights).
+    app.add_middleware(CORSMiddleware, allow_origins=settings["cors_origins"], allow_methods=["GET", "POST", "PATCH"],
+                       allow_headers=["Authorization", "Content-Type"])
 
     @app.get("/health", tags=["health"])
     def health() -> dict:
         return {"status": "ok"}
 
+    app.include_router(scoring_router)     # Module 19: POST /api/v1/tickets/score (before v1's /tickets/{id} routes)
     app.include_router(v1_router)
     app.include_router(v2.router)
+    app.include_router(assistant_router)   # Module 21: POST /api/v1/assistant/ask
 
     if WEB_DIR.is_dir():
         app.mount("/app", StaticFiles(directory=WEB_DIR, html=True), name="web")

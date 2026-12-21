@@ -91,6 +91,12 @@ ticket-management-system/
 | 13 Gate 2 | `review_v02.py` | review of the pipeline's reruns, recovery and Git hygiene |
 | 14 HTTP API | `api/v1.py`, `api/main.py`, `api/errors.py` | the v1 API and the error format used by v2 |
 | 15 Persistence, access | `api/security.py`, `api/repository.py`, `api/services/login_limiter.py` | tokens, roles, password hashing, login limiting |
+| 16 UI integration | `ui/client.py`, `ui/streamlit_app.py`, CORS in `api/main.py` | a second client of v1; browser apps on other origins |
+| 17 Data reasoning | `reasoning.py`, `docs/problem-card.md` | the SLA question, label, leak-free features and baselines |
+| 18 Predictive blueprint | `ml/features.py`, `ml/pipeline.py`, `ml/tracking.py`, `ml/train.py` | the champion model, tracked in MLflow |
+| 19 Evaluation, deployment | `ml/evaluate.py`, `ml/serve.py`, `api/scoring.py` | `POST /api/v1/tickets/score` and the SLA-risk form |
+| 20 LLM blueprint | `llm/chunking.py`, `llm/search.py`, `llm/rag.py`, `llm/client.py`, `llm/evals.py` | handbook answers with sources |
+| 21 LLM deployment | `llm/tools.py`, `llm/agent.py`, `llm/guardrails.py`, `llm/gateway.py`, `llm/assistant.py`, `api/assistant.py` | `POST /api/v1/assistant/ask` and the Assistant page |
 
 The full mapping, with the course's own requirements, is in [PROJECT_GAP_ANALYSIS.md](PROJECT_GAP_ANALYSIS.md).
 
@@ -391,3 +397,75 @@ Other checks:
 - The same suite runs on PostgreSQL with `TEST_DATABASE_URL`.
 - The course checkers (`check_*.py`, `review_v02.py`) run unmodified from the repository root.
 - The UI was exercised with a scripted Edge browser (outside the repository; see [MODULE_IMPLEMENTATION_PLAN.md](MODULE_IMPLEMENTATION_PLAN.md#6-verification-evidence)).
+
+## 12. Model scoring and the assistant (Modules 16–21)
+
+### 12.1 Other clients of the API (Module 16)
+
+`ui/streamlit_app.py` is a second client of API v1, built on `app.ui.client.ApiClient`: `login()` posts the form
+to `/token` and keeps the token, `list_page()` sends `limit`, `offset` and `status`, and `friendly_error()` turns
+`{"error": {...}}` into one sentence (403 becomes "Your role can't do this. Ask a clerk."). Streamlit reruns the
+whole script on every click, so the token, user, offset and status filter live in `st.session_state`; changing
+the filter resets the offset. Browser apps on other origins are allowed by `CORSMiddleware` in `create_app`,
+from `get_settings()["cors_origins"]`.
+
+### 12.2 Scoring a ticket's SLA risk (Modules 17–19)
+
+```mermaid
+flowchart LR
+  H[data/history/tickets_history.csv] --> R[app.reasoning: label, time split, features, baselines]
+  R --> T[app.ml.train: 4 candidates, MLflow runs, champion.joblib]
+  T --> E[app.ml.evaluate: time folds, holdout, calibration, final.joblib]
+  E --> S[app.ml.serve.score_frame]
+  S --> B[batch: python -m app.ml.serve in.csv out.csv]
+  S --> A[POST /api/v1/tickets/score]
+  A --> W[web UI: Assistant page, SLA risk form]
+```
+
+- **Features**: `app.ml.features.add_features` is the only place features are made, for training and for
+  serving: `hours_per_attachment` and `long_queue` on top of Module 17's six columns.
+- **Champion**: `train.pick_champion` takes the best model by average precision that catches at least as many
+  breaches as the rule (`is_urgent = 1`) on the validation rows; otherwise it keeps the rule.
+- **Serving**: `api/scoring.py: score` validates the body (`ScoreIn`), loads the model once (`serve.load_model`,
+  cached), and calls `score_frame`; a missing model is a 503, not a crash.
+- **Data**: the model learns from the course's history file, not from the `tickets` table, which has no
+  attachments, channel or breach label. No ticket is changed by scoring.
+
+### 12.3 The assistant (Modules 20–21)
+
+```mermaid
+flowchart TD
+  Q[POST /api/v1/assistant/ask, viewer+] --> I{looks_like_injection?}
+  I -- yes --> X[400 Question refused + trace]
+  I -- no --> P[redact_pii: EMAIL, PHONE, CARD, PAN]
+  P --> RT[route_for: small or strong]
+  RT --> L[run_agent: at most 4 steps]
+  L -->|each step| G[Gateway.complete: cache, budget, meter]
+  G -->|tool request| TB[Toolbox.run: Pydantic args, read-only]
+  TB --> DB[(tickets via the v1 store)]
+  TB --> HB[handbook: hybrid BM25 + vector search]
+  L --> O[check_output: system prompt, secrets, personal data]
+  O --> TR[Tracer.write: one redacted JSON line]
+  TR --> OUT[200 answer, sources, tools, trace_id]
+  G -- budget spent --> Z[429 budget_exceeded]
+```
+
+- **Handbook answers (Module 20)**: `chunking.build_chunks` cuts `data/handbook/*.md` into windows of at most
+  80 words with a 15-word overlap and the title in front; `search.Retriever` fuses BM25 and vector rankings with
+  reciprocal rank fusion, 1/(60 + rank); `rag.ask` builds the prompt from numbered extracts, validates the JSON
+  answer with Pydantic, retries once, then falls back. `evals.run_evals` scores the golden set.
+- **Tools**: `tools.Toolbox` has `count_by_status`, `get_record` and `search_handbook`. Arguments are checked
+  with Pydantic models that forbid extra fields; an unknown tool or a bad argument comes back as
+  `{"error": ...}`. Dates and decimals are turned into JSON-safe values. `mcp_server.py` serves the same tools
+  over MCP (stdio).
+- **Agent**: `agent.run_agent` sends the system prompt (`agent.SYSTEM`, version `v1`, hash `PROMPT_HASH`) and a
+  transcript through the gateway. A `{"tool"}` reply runs a tool and appends its result as data; an
+  `{"answer"}` reply ends the loop, keeping only sources the tools really returned; anything else, or 4 steps,
+  ends with `GIVE_UP`.
+- **Gateway**: `gateway.Gateway.complete` keys its cache on the route, system prompt and transcript, so a repeated
+  question costs nothing while changed ticket data (a different tool result) is never served stale. Cost is
+  `(input x price_in + output x price_out) / 1,000,000` with the prices in `.env`; past `LLM_DAILY_BUDGET`
+  for the UTC day it raises `BudgetExceeded`.
+- **Provider**: `LLM_PROVIDER=offline` uses `agent.OfflineAgentLLM`, a deterministic stand-in that is not a
+  language model; `anthropic` or `openai` use the real clients in `client.py`.
+- **Who may ask**: viewers and above, the same as v1 reads; the tools never write.

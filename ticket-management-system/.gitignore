@@ -23,3 +23,11 @@ data/*_validated.csv
 .idea/
 .DS_Store
 Thumbs.db
+
+# Machine learning and the assistant (Modules 18-21): trained models, MLflow runs, batch scores, traces
+mlflow.db
+mlruns/
+mlartifacts/
+models/
+scores.csv
+logs/

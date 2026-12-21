@@ -1,7 +1,7 @@
 # Ticket Management System
 
-A support ticket triage and management system, built by following Modules 3 to 15 of the
-*Zero to Production* programme. It has three parts that share one database:
+A support ticket triage and management system, built by following Modules 3 to 21 of the
+*Zero to Production* programme. It has these parts, sharing one database:
 
 - **A data layer** that loads, cleans, validates, ingests and reconciles helpdesk tickets (Modules 3–13),
   joined up into one **ticket pipeline** (`app.etl`) that loads CSV, JSON and API feeds into the app with a
@@ -9,6 +9,12 @@ A support ticket triage and management system, built by following Modules 3 to 1
 - **A REST API**: v1 is the course contract, v2 is full ticket management, with accounts, roles,
   comments, activity history and dashboards (Modules 14–15).
 - **A browser UI**, served by the API, for requesters, support agents and admins.
+- **A Streamlit UI** (`ui/streamlit_app.py`), a second client of the v1 API, and CORS for browser apps (Module 16).
+- **A model** that scores a ticket's risk of missing its response deadline: data reasoning, training with MLflow
+  tracking, honest evaluation, batch scoring and `POST /api/v1/tickets/score` (Modules 17–19).
+- **An assistant** that answers from the support handbook and the live tickets: hybrid retrieval, a validated
+  JSON answer, read-only tools, an agent loop, MCP, guardrails, a cost-metered gateway and traces, at
+  `POST /api/v1/assistant/ask` and on the web UI's **Assistant** page (Modules 20–21).
 
 | Document | Contents |
 | --- | --- |
@@ -43,6 +49,8 @@ A support ticket triage and management system, built by following Modules 3 to 1
 Python 3.12 · uv · FastAPI + uvicorn · Pydantic · SQLAlchemy Core · Alembic · SQLite (development) or
 PostgreSQL (production) · PyJWT + PBKDF2 password hashes · pandas, Polars, Pandera · httpx · pytest.
 The UI is plain HTML, CSS and JavaScript modules, with no framework and no build step.
+Modules 16–21 add Streamlit, scikit-learn, MLflow (runs kept in a local `mlflow.db`), the Anthropic and OpenAI
+clients (used only when you pick a real model) and the MCP SDK.
 
 ## Prerequisites
 
@@ -124,7 +132,7 @@ New requester accounts can be registered from the sign-in page. To add a bootstr
 ## Running the tests
 
 ```bash
-uv run pytest                        # 143 tests: course safety net, API, security, migrations, pipeline, UI wiring
+uv run pytest                        # 205 tests: course safety net, API, security, pipeline, UI wiring, model, assistant
 ```
 
 To run the same suite on PostgreSQL, point it at an **empty, disposable** database; it is wiped for every test:
@@ -139,9 +147,16 @@ The course's self-checkers, one per lab, run from the repository root:
 uv run python check_api.py           # likewise check_models, check_loaders, check_tests, check_sql,
                                      # check_schema, check_migrations, check_recon, check_clean,
                                      # check_transform, check_contract, check_ingest, check_pipeline,
-                                     # check_access
+                                     # check_access, check_ui, check_reasoning, check_model, check_llm
 uv run python review_v02.py          # the Module 13 Gate 2 pipeline review
+uv run python check_assistant.py     # Module 21 (written for this project: the course has no Module 21 kit)
+uv run python checkpoint.py          # Module 21's eight scenarios against the live API
 ```
+
+`check_eval.py` (Module 19) signs in with the course's training account `vera`. This app only accepts training
+accounts while the database holds nothing else, so run it on a scratch database:
+`DATABASE_URL=sqlite:///db/check_eval.db uv run alembic upgrade head`, then
+`DATABASE_URL=sqlite:///db/check_eval.db uv run python check_eval.py`.
 
 On Windows, set `PYTHONUTF8=1` first (`$env:PYTHONUTF8 = "1"` in PowerShell), because some checkers print `₹`.
 
@@ -172,6 +187,28 @@ uv run python -m app.etl resume 1                                   # continue a
 
 Admins can do the same from **Pipeline** in the UI. See [PIPELINE_DOCUMENTATION.md](PIPELINE_DOCUMENTATION.md).
 
+## Modules 16–21: UI client, model and assistant
+
+```bash
+uv run streamlit run ui/streamlit_app.py --server.headless true   # Streamlit UI on :8501 (API running on :8000)
+uv run python -m app.reasoning                    # Module 17: label rate, time split, baselines, recall by group
+uv run python -m app.ml.train                     # Module 18: four candidates, MLflow runs, models/champion.joblib
+uv run python -m app.ml.evaluate                  # Module 19: time folds, holdout, calibration -> models/final.joblib
+uv run python -m app.ml.serve data/history/tickets_history.csv scores.csv   # batch scoring
+uv run python -m app.llm.ask "How quickly must an urgent ticket get a first response?"   # Module 20
+uv run python -m app.llm.evals                    # Module 20: golden-set evals and blueprint comparison
+uv run python -m app.llm.mcp_client               # Module 21: our read-only tools over MCP
+```
+
+- `POST /api/v1/tickets/score` answers 503 until `app.ml.train` and `app.ml.evaluate` have made `models/final.joblib`.
+- The assistant uses `LLM_PROVIDER` from `.env`. The default, `offline`, is a stand-in that is **not a language
+  model**: it picks a tool by keywords and copies sentences from the handbook, so everything runs with no key.
+  Set `anthropic` or `openai` (with a key in `.env`) for a real model; see `.env.example` for prices and the budget.
+- The model was trained on the course's 600 example tickets in `data/history/`, not on this desk's tickets: the
+  app's tickets have no attachments, channel or SLA-breach label to learn from.
+- The problem card is [docs/problem-card.md](docs/problem-card.md); the Module 16 reading worksheet and the
+  Module 17 activities are in `docs/`.
+
 ## Project layout
 
 ```text
@@ -179,6 +216,10 @@ src/app/            the Python package: data layer, schema, seed
 src/app/etl/        the ticket pipeline: stages, run store, runner
 src/app/api/        the API: app factory, v1, v2 routers, services, repositories, security
 src/app/web/        the browser UI
+src/app/ui/, ui/    the Streamlit UI's API client and screens (Module 16)
+src/app/ml/         features, training, tracking, evaluation and serving (Modules 18-19)
+src/app/llm/        retrieval, RAG, evals, tools, agent, guardrails, gateway, MCP (Modules 20-21)
+data/history/, data/handbook/   the model's training history and the assistant's handbook
 migrations/         Alembic migrations
 tests/              pytest suites
 data/, sql/         course data sets and SQL files
@@ -200,6 +241,8 @@ See [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) for the full tree.
 - The UI has no automated tests in the pytest suite (that would need a browser dependency); it was checked
   end to end in a browser during development (see the implementation plan, section 6).
 - The app uses one light theme; it does not follow the operating system's dark mode.
+- The assistant's cache, daily spend and p95 latency live in the server process: they reset on restart and are
+  not shared between several server processes. Guardrails are pattern checks: they stop common attacks, not all.
 
 ## Before a production deployment
 
@@ -214,8 +257,10 @@ The application is **not production-ready**. The code is tested, but these are s
 - SQLite: a load waiting more than 5 s for another load fails with `database is locked` and is retried, and long
   loads block the app's own writes.
 - `/docs` is open, there is no request size limit, registration is open, and text search scans every ticket.
+- The SLA model has never seen this desk's tickets; its scores are a demonstration until it is retrained on real,
+  labelled history. Assistant traces have no retention limit. The offline stand-in is not a language model.
 
-**Not yet tested**: three or more runs at once, several server processes, feeds over 100,000 rows, network or
+**Not yet tested**: the assistant with a real model provider (only the offline stand-in was run), several server processes, feeds over 100,000 rows, network or
 database failover, `APP_ENV=prod` behind a proxy, browsers other than Edge, and screen readers.
 
 **Required before deploying**

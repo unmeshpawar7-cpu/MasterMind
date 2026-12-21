@@ -21,6 +21,15 @@ def test_ui_page_and_policy(client):
         assert client.get(f"/app/{asset}").status_code == 200
 
 
+def test_browsers_revalidate_the_ui_so_releases_never_mix(client):
+    for path in ("/app/", "/app/js/app.js", "/app/js/ui.js", "/app/js/views/dashboard.js", "/app/css/styles.css"):
+        r = client.get(path)
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-cache", path
+        assert r.headers.get("etag"), path
+        assert client.get(path, headers={"If-None-Match": r.headers["etag"]}).status_code == 304, path
+    assert client.get("/health").headers.get("cache-control") != "no-cache"
+
+
 def test_every_imported_module_exists():
     modules = list((WEB_DIR / "js").rglob("*.js"))
     assert len(modules) >= 10

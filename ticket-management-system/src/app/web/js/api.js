@@ -1,4 +1,4 @@
-// The API client and the browser session. Every request goes to /api/v2 with the bearer token.
+// The API client and the browser session. Requests go to /api/v2 (or another base, such as /api/v1) with the bearer token.
 // The token lives in sessionStorage: it disappears when the tab closes.
 
 const BASE = "/api/v2";
@@ -38,22 +38,22 @@ export const session = {
   },
 };
 
-function buildUrl(path, query) {
-  const url = new URL(BASE + path, window.location.origin);
+function buildUrl(path, query, base = BASE) {
+  const url = new URL(base + path, window.location.origin);
   for (const [key, value] of Object.entries(query || {})) {
     if (value !== undefined && value !== null && value !== "" && value !== false) url.searchParams.set(key, value);
   }
   return url;
 }
 
-export async function api(path, { method = "GET", body, query } = {}) {
+export async function api(path, { method = "GET", body, query, base = BASE } = {}) {
   const headers = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const sentToken = session.token;
   if (sentToken) headers.Authorization = `Bearer ${sentToken}`;
   let response;
   try {
-    response = await fetch(buildUrl(path, query), {
+    response = await fetch(buildUrl(path, query, base), {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {

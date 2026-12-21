@@ -1,6 +1,6 @@
 # Module implementation plan: Ticket Management System
 
-This plan maps every concept from Modules 4 to 15 of the *Zero to Production* programme onto the
+This plan maps every concept from Modules 4 to 21 of the *Zero to Production* programme onto the
 Ticket Management System (the programme's "Support ticket triage" app, Option 2 of the Day 1 vote).
 It was written after reviewing all course material for those modules and before any code was written;
 the **Status** column was updated at the end with the evidence that each part works. Module 3's record
@@ -152,6 +152,66 @@ project's test suite (evidence in section 6).
 | Depends on | Module 14 API, Module 7 schema |
 | Status | Implemented |
 
+### Module 16 · Application integration and interface literacy
+
+| | |
+| --- | --- |
+| Concepts | The UI as one more API client; logging in and sending the bearer token; paging with `limit`/`offset`/`next_offset`; turning the error shape into one sentence (`UiError`); Streamlit's rerun model and `st.session_state`; showing only what a role may do (the API still decides); CORS for browser apps on other origins; reading React and Angular |
+| In the TMS | `ApiClient` logs in at `/token`, pages `/api/v1/tickets`, creates tickets and maps 401/403/409/422/other answers to sentences. The Streamlit app has login, browse (status filter, Previous/Next) and create (clerks and admins) screens. `create_app` adds `CORSMiddleware` with origins from `CORS_ORIGINS` (default `:5173`, `:4200`), methods GET/POST/PATCH and headers Authorization/Content-Type. The reading worksheet is filled in |
+| Files | `src/app/ui/client.py`, `ui/streamlit_app.py`, `src/app/api/main.py` (CORS), `src/app/config.py` (`cors_origins`), `docs/module16-reading/`, `check_ui.py` |
+| Depends on | Modules 14 and 15 (v1 API, tokens, roles) |
+| Status | Implemented; `check_ui.py` 7 of 7 |
+
+### Module 17 · Data reasoning and model literacy
+
+| | |
+| --- | --- |
+| Concepts | A yes/no question about the future; the label and the moment of prediction; features known at that moment; leaks; class imbalance; splitting by time; baselines (always 0, a one-line rule); accuracy vs precision and recall; recall by group; the problem card; when not to use ML |
+| In the TMS | The question is "will this ticket miss its response deadline (SLA)?", label `breached_sla`, on the course's 600-row history. `app.reasoning` gives the label rate (13.7%), a time split (435/165), six leak-free features (`resolution_hours` is the leak), both baselines and recall by channel. The problem card and both activities are filled in |
+| Files | `src/app/reasoning.py`, `data/history/tickets_history.csv`, `docs/problem-card.md`, `docs/activities/`, `check_reasoning.py` |
+| Depends on | Module 9 (pandas) |
+| Status | Implemented; `check_reasoning.py` 7 of 7 |
+
+### Module 18 · Predictive blueprint development
+
+| | |
+| --- | --- |
+| Concepts | One feature definition for training and serving; a scikit-learn Pipeline (impute, scale, one-hot, model); train/validation/holdout by date; candidates from simple to flexible; a leaderboard by average precision; experiment tracking with MLflow; a champion that must beat the rule's recall |
+| In the TMS | `add_features` adds `hours_per_attachment` and `long_queue`. Four candidates (always 0, logistic regression, decision tree depth 4, random forest 200 trees) are logged to MLflow (`mlflow.db`). The champion, logistic regression (validation recall 0.857 against the rule's 0.524), is saved as `models/champion.joblib` with `champion.json` |
+| Files | `src/app/ml/features.py`, `pipeline.py`, `tracking.py`, `train.py`, `check_model.py`; `mlflow.db` and `models/` are ignored by Git |
+| Depends on | Module 17 |
+| Status | Implemented; `check_model.py` 7 of 7 |
+
+### Module 19 · Model evaluation and deployment
+
+| | |
+| --- | --- |
+| Concepts | Time-based cross-validation; one look at the holdout; calibration and the Brier score; permutation feature impact; explaining one score; fairness by group; the same `score_frame` for batch and real-time scoring; a login-protected scoring endpoint |
+| In the TMS | `app.ml.evaluate` reports four time folds (mean 0.312), holdout recall 0.917 against the rule's 0.542, calibration in five bands, feature impact and recall by channel, and saves `models/final.joblib`. `app.ml.serve` scores a CSV; `POST /api/v1/tickets/score` (viewers and above) scores one ticket: 401 without login, 422 on bad input, 503 when no model is deployed. The web UI's Assistant page has an SLA-risk form that calls it |
+| Files | `src/app/ml/evaluate.py`, `src/app/ml/serve.py`, `src/app/api/scoring.py`, `src/app/web/js/views/assistant.js`, `check_eval.py` |
+| Depends on | Module 18; Module 15 (roles) |
+| Status | Implemented; `check_eval.py` 7 of 7 (on a scratch database, see section 5) |
+
+### Module 20 · LLM blueprint design and evaluation
+
+| | |
+| --- | --- |
+| Concepts | Chunking (80 words, 15-word overlap, title in front); BM25 keyword search plus vector search fused with reciprocal rank fusion; a system prompt that only allows the given extracts; a JSON answer validated by Pydantic with one retry and a safe fallback; one client for several providers; golden-set evals (hit rate, citations, keywords, faithfulness, an LLM judge); comparing blueprints |
+| In the TMS | The support handbook (`data/handbook/`, six documents, 12 chunks) answers policy questions. Retrieval hit rate is 1.0 at k=3. The provider comes from `LLM_PROVIDER` (`offline` by default, `anthropic` or any OpenAI-compatible server); keys stay in `.env` |
+| Files | `src/app/llm/chunking.py`, `search.py`, `rag.py`, `client.py`, `evals.py`, `ask.py`, `data/handbook/`, `data/golden.jsonl`, `check_llm.py` |
+| Depends on | Module 2 (configuration) |
+| Status | Implemented; `check_llm.py` 7 of 7 with the offline stand-in |
+
+### Module 21 · LLM deployment and integration checkpoint
+
+| | |
+| --- | --- |
+| Concepts | Tool use: the model asks, our code checks the arguments and runs read-only tools; an agent loop with a step limit and a safe way out; MCP; prompt injection (direct and indirect); removing personal data before the model and the log; output checks; a gateway that routes, caches, meters cost and enforces a daily budget; p95 latency; traces with the prompt version; the assistant in the live app |
+| In the TMS | Three tools over the live tickets and the handbook (`count_by_status`, `get_record`, `search_handbook`), also served over MCP. The agent stops after 4 steps or a non-JSON reply. Injections are refused (400), emails, phones, card and PAN numbers are redacted, and answers are checked for the system prompt, secrets and personal data. The gateway routes small/strong, caches repeats at no cost and stops at `LLM_DAILY_BUDGET` (429). Every question leaves a redacted trace line. `POST /api/v1/assistant/ask` (viewers and above) and the web UI's Assistant page use it |
+| Files | `src/app/llm/tools.py`, `agent.py`, `guardrails.py`, `gateway.py`, `assistant.py`, `mcp_server.py`, `mcp_client.py`, `src/app/api/assistant.py`, `check_assistant.py`, `checkpoint.py` |
+| Depends on | Module 20; Module 15 (roles); the v1 store |
+| Status | Implemented; `check_assistant.py` 7 of 7 and `checkpoint.py` 8 of 8 with the offline stand-in. The course published no Module 21 lab kit, so both checkers were written for this project from the Module 21 slides |
+
 ## 3. Dependencies between modules
 
 ```
@@ -166,6 +226,9 @@ M3 model ──┴─► M4 loader ─► M5 tests/logging ─► M6 SQL ─► 
                                                                                                 │
                                                                                                 ▼
                                                                       Ticket management (v2 API + UI)
+                                                                                                │
+                      M16 UI client + CORS ◄── v1 API ──► M19 scoring endpoint ◄── M18 model ◄── M17 reasoning
+                                                   └────► M21 assistant (tools, guardrails, gateway) ◄── M20 RAG
 ```
 
 ## 4. Requested features and where they come from
@@ -253,6 +316,12 @@ All results below were produced on 18 December 2026 on Windows 11 with Python 3.
 | 13 | `review_v02.py` (Gate 2 review) | 10 of 10, PASS, including the hygiene line with the project committed on branch TEST1 (no state, landing, stage, reports, databases or tokens tracked) |
 | 14 | `check_api.py` | 7 of 7 |
 | 15 | `check_access.py` | 7 of 7 |
+| 16 | `check_ui.py` (starts its own API and drives the Streamlit app) | 7 of 7 |
+| 17 | `check_reasoning.py` | 7 of 7 |
+| 18 | `check_model.py` | 7 of 7 |
+| 19 | `check_eval.py` | 7 of 7 with `DATABASE_URL` pointing at a scratch database: it signs in as the training account `vera` on the default database, and this app accepts training accounts only while the database holds nothing else (on `db/dev.db`, with the team's accounts, its TODO 6 line fails) |
+| 20 | `check_llm.py` | 7 of 7 (always the offline stand-in) |
+| 21 | `check_assistant.py`, `checkpoint.py` (written for this project; no course kit exists) | 7 of 7 and 8 of 8, offline stand-in |
 
 ### Project test suite
 

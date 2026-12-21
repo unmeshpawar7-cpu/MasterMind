@@ -25,6 +25,12 @@ the kits, and they were run unmodified.
 | 13 Gate 2 | review of reruns, recovery, hygiene | the whole data layer | review_v02 10/10 | met |
 | 14 HTTP API | versioned REST API, validation, error format, OpenAPI | `api/v1.py`, `api/main.py`, `api/errors.py` | check_api 7/7 | met |
 | 15 Persistence, access | database-backed API, hashed passwords, JWT, roles, OWASP review | `api/security.py`, `api/repository.py`, `api/permissions.py` | check_access 7/7 | met |
+| 16 UI integration | API client with friendly errors, Streamlit screens, CORS | `ui/client.py`, `ui/streamlit_app.py`, `api/main.py` | check_ui 7/7 | met |
+| 17 Data reasoning | label, time split, leak-free features, baselines, problem card | `reasoning.py`, `docs/problem-card.md` | check_reasoning 7/7 | met |
+| 18 Predictive blueprint | features, pipeline, leaderboard, MLflow, champion | `ml/` | check_model 7/7 | met |
+| 19 Evaluation, deployment | time folds, holdout, calibration, batch and API scoring | `ml/evaluate.py`, `ml/serve.py`, `api/scoring.py` | check_eval 7/7 (scratch database) | met |
+| 20 LLM blueprint | chunks, hybrid search, validated JSON answer, evals | `llm/` | check_llm 7/7 | met |
+| 21 LLM deployment | tools, agent, MCP, guardrails, gateway, traces, live endpoint | `llm/`, `api/assistant.py` | check_assistant 7/7, checkpoint 8/8 (no course kit: written here) | met with the offline stand-in |
 
 Checker scores are from the final run recorded in
 [MODULE_IMPLEMENTATION_PLAN.md](MODULE_IMPLEMENTATION_PLAN.md#6-verification-evidence).
