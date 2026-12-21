@@ -36,10 +36,14 @@ SWAGGER_UI_PARAMETERS = {
 CONTACT = {"name": "Master Mind"}
 
 
-def description(environment: str) -> str:
-    """The guide at the top of /docs. The development accounts are listed everywhere except in production."""
+def description(environment: str, training_accounts: bool = True) -> str:
+    """The guide at the top of /docs. The development accounts are listed everywhere except in production,
+    and not once the database has accounts of its own (then the training passwords no longer sign in)."""
     accounts = ""
-    if environment != "prod":
+    if environment != "prod" and not training_accounts:
+        accounts = ("\n**Accounts:** sign in with one of this database's own accounts. The training accounts in "
+                    "`config/users.json` no longer sign in, because this database has accounts of its own.\n")
+    elif environment != "prod":
         rows = "\n".join(f"| `{user}` | `{password}` | {role} |" for user, password, role in DEV_ACCOUNTS)
         accounts = ("\n**Development accounts** (created by `uv run python -m app.seed`; training passwords, "
                     "never used in production):\n\n| Username | Password | Can do |\n| --- | --- | --- |\n"

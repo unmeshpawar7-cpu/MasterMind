@@ -41,3 +41,5 @@ def test_the_examples_pass_their_own_validation():
 def test_development_accounts_are_listed_except_in_production():
     assert "`admin-pass-1`" in openapi_docs.description("dev")
     assert "pass-1" not in openapi_docs.description("prod")
+    switched_off = openapi_docs.description("dev", training_accounts=False)
+    assert "pass-1" not in switched_off and "accounts of its own" in switched_off

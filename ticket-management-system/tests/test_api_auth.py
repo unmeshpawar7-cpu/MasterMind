@@ -145,3 +145,18 @@ def test_bootstrap_account_is_created_on_first_login(engine, client):
     with engine.begin() as conn:
         conn.execute(delete(users).where(users.c.username == "vera"))
     assert login(client, "vera", "vera-pass-1").json()["user"]["role"] == "viewer"
+
+
+def test_training_logins_stop_once_the_team_has_its_own_accounts(engine, client):
+    """A renamed training account does not come back when someone uses its old training password."""
+    from sqlalchemy import func, select, update
+
+    from app.schema import users
+    with engine.begin() as conn:
+        conn.execute(update(users).where(users.c.username == "vera").values(username="pranjal", full_name="Pranjal Kumar"))
+    assert login(client, "vera", "vera-pass-1").status_code == 401
+    assert client.post("/token", data={"username": "vera", "password": "vera-pass-1"}).status_code == 401
+    with engine.connect() as conn:
+        assert conn.execute(select(func.count()).select_from(users).where(users.c.username == "vera")).scalar() == 0
+    assert login(client, "pranjal", "vera-pass-1").status_code == 200    # the renamed account signs in
+    assert login(client, "uma", "uma-pass-1").status_code == 200         # and so do the others in the database

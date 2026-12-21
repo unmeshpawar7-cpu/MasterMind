@@ -1,14 +1,16 @@
 """Logging in, registering, logging out and changing passwords."""
 from datetime import datetime, timezone
 
+from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.api import security
 from app.api.errors import AppError
 from app.api.repositories import users as users_repo
 from app.api.services.login_limiter import LoginLimiter
 from app.config import get_settings
+from app.schema import users
 
 PRODUCTION_ENVIRONMENTS = {"prod", "production"}
 
@@ -41,7 +43,7 @@ class AuthService:
             account = users_repo.get_by_username(conn, username)
         if account is not None:
             return account if security.verify_password(password, account["password_hash"]) else None
-        if not bootstrap_login_allowed():
+        if not bootstrap_login_allowed() or not only_training_accounts(self.engine):
             security.verify_password(password, security.DUMMY_HASH)   # same time as a real check
             return None
         if security.authenticate(username, password) is None:   # also hides whether the name exists
@@ -87,6 +89,22 @@ def bootstrap_login_allowed() -> bool:
     passwords in config/users.json never open a deployment where the seed was not run.
     """
     return get_settings()["environment"].strip().lower() not in PRODUCTION_ENVIRONMENTS
+
+
+def only_training_accounts(engine: Engine) -> bool:
+    """True while every account in the database comes from config/users.json, or there are none yet.
+
+    Once a team has accounts of its own (added, or training accounts renamed), the training passwords no
+    longer open new accounts, so a renamed or removed training account does not come back.
+    """
+    training = list(security.load_users())
+    try:
+        with engine.connect() as conn:
+            others = conn.execute(select(func.count()).select_from(users)
+                                  .where(users.c.username.not_in(training))).scalar()
+    except SQLAlchemyError:   # no users table yet: nothing of the team's to protect
+        return True
+    return others == 0
 
 
 def provision_bootstrap_account(engine: Engine, username: str) -> dict | None:

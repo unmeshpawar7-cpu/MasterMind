@@ -79,6 +79,10 @@ uv run python -c "import secrets; print(secrets.token_hex(32))"    # paste the r
 
 `.env` is ignored by Git. Real environment variables win over `.env`.
 
+The training accounts in `config/users.json` can sign in (and are copied into the database) only while the
+database holds nothing but training accounts. Once you add your own accounts or rename a training account,
+only the database's accounts sign in, so a renamed training account does not come back from its old password.
+
 ## Database setup
 
 ```bash

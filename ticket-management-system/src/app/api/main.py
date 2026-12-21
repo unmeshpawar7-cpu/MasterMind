@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.engine import Engine
 
 from app.api import openapi_docs, v2
+from app.api.services.auth import bootstrap_login_allowed, only_training_accounts
 from app.api.errors import CODES, ErrorBody, ErrorDetail, register_error_handlers  # noqa: F401 (re-exported)
 from app.api.middleware import register_middleware
 from app.api.repositories import users as users_repo
@@ -57,7 +58,8 @@ def create_app(store: Store | SqlRepository | None = None, engine: Engine | None
     configure_logging(settings["log_level"])
     engine = engine or getattr(store, "engine", None) or get_engine()
     app = FastAPI(title="Ticket Management System API", version="2.0.0",
-                  description=openapi_docs.description(settings["environment"]),
+                  description=openapi_docs.description(settings["environment"],
+                                                    bootstrap_login_allowed() and only_training_accounts(engine)),
                   openapi_tags=openapi_docs.TAGS, contact=openapi_docs.CONTACT,
                   swagger_ui_parameters=openapi_docs.SWAGGER_UI_PARAMETERS)
     app.state.engine = engine
