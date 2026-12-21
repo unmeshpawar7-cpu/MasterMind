@@ -73,37 +73,6 @@ function renderNav(path = window.location.hash.slice(1).split("?")[0]) {
   toggle.setAttribute("aria-expanded", "false");
 }
 
-// Day and night: the switch flips the theme and remembers the choice; with no choice saved, follow the device.
-const THEME_KEY = "tms.theme";
-const themeSwitch = document.getElementById("theme-switch");
-const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
-
-function applyTheme(theme, animate = false) {
-  const root = document.documentElement;
-  if (animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    root.classList.add("theme-changing");
-    setTimeout(() => root.classList.remove("theme-changing"), 400);
-  }
-  root.dataset.theme = theme;
-  const dark = theme === "dark";
-  themeSwitch.setAttribute("aria-checked", String(dark));
-  themeSwitch.title = dark ? "Switch to day mode" : "Switch to night mode";
-}
-
-function savedTheme() {
-  try { return localStorage.getItem(THEME_KEY); } catch { return null; }
-}
-
-applyTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
-themeSwitch.addEventListener("click", () => {
-  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  try { localStorage.setItem(THEME_KEY, next); } catch { /* storage blocked: the choice lasts until the page closes */ }
-  applyTheme(next, true);
-});
-prefersDark.addEventListener("change", (event) => {
-  if (!savedTheme()) applyTheme(event.matches ? "dark" : "light", true);
-});
-
 toggle.addEventListener("click", () => {
   const open = nav.classList.toggle("open");
   toggle.setAttribute("aria-expanded", String(open));

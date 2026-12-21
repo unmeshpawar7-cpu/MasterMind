@@ -222,11 +222,9 @@ export function describeActivity(item) {
 
 // ------------------------------------------------------------ dashboard: icons, KPI cards, charts
 
-// Series colours come from the stylesheet, so they follow the day and night themes (checked for colour-blind
-// separation in each); every bar also carries its label and figure.
-export const STATUS_COLORS = { new: "var(--c-new)", in_progress: "var(--c-in-progress)", pending: "var(--c-pending)",
-  resolved: "var(--c-resolved)", closed: "var(--c-closed)" };
-export const PRIORITY_COLORS = { low: "var(--c-low)", medium: "var(--c-medium)", high: "var(--c-high)", critical: "var(--c-critical)" };
+// Series colours, checked for colour-blind separation in this order; every bar also carries its label and figure.
+export const STATUS_COLORS = { new: "#257de0", in_progress: "#00b894", pending: "#f2a600", resolved: "#008a17", closed: "#9aa1ab" };
+export const PRIORITY_COLORS = { low: "#9aa1ab", medium: "#257de0", high: "#f18a59", critical: "#dc3c3d" };
 
 const ICON_PATHS = {
   inbox: ["M22 12h-6l-2 3h-4l-2-3H2", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"],
@@ -293,7 +291,7 @@ function selectable(node, row, onSelect) {
 }
 
 // Horizontal bars: rows of { label, value, color? }, labels on the left, figures on the right, a shared axis below.
-export function barChart(rows, { onSelect, unit = "tickets", color = "var(--series-1)", label } = {}) {
+export function barChart(rows, { onSelect, unit = "tickets", color = "#257de0", label } = {}) {
   const total = rows.reduce((sum, r) => sum + r.value, 0);
   const scale = niceScale(Math.max(0, ...rows.map((r) => r.value)));
   const steps = scale.top / scale.step;
@@ -318,7 +316,7 @@ export function barChart(rows, { onSelect, unit = "tickets", color = "var(--seri
 }
 
 // Vertical columns: rows of { label, value, color?, tip? } on a whole-number axis; top is shared when given.
-export function columnChart(rows, { onSelect, unit = "tickets", color = "var(--series-1)", top, label } = {}) {
+export function columnChart(rows, { onSelect, unit = "tickets", color = "#257de0", top, label } = {}) {
   const scale = niceScale(Math.max(top || 0, ...rows.map((r) => r.value)));
   const ticks = ticksFor(scale);
   const plot = h("div", { class: "col-plot" }, rows.map((row) => {
