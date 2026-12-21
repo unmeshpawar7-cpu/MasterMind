@@ -1,3 +1,4 @@
+# Module 5 | Day 3 | Gate 1 debugging and logging
 """Daily digest for the Ticket triage app: what needs a look today."""
 from datetime import date
 

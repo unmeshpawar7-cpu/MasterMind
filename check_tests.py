@@ -1,3 +1,4 @@
+# Module 5 | Day 2 | Automated tests
 """Self-checker for the Module 5 Day 2 lab: the test safety net.
 
 Run from the repository root:  uv run python check_tests.py

@@ -1,3 +1,4 @@
+# Module 4 | CSV and JSON loaders
 """Module 4 lab self-check. Run from the repository root:  uv run python check_loaders.py"""
 import io
 import json

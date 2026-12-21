@@ -1,3 +1,4 @@
+# Module 6 | SQLite and SQL queries
 """Put the app's records into a SQLite database, and run SQL against it.
 
 SQLite is a database in a single file, built into Python: nothing to install.

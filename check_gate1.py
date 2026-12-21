@@ -1,3 +1,4 @@
+# Module 5 | Day 3 | Gate 1 debugging and logging
 """Self-checker for Gate 1 (Module 5, Day 3): bug hunt and logging.
 
 Run from the repository root:  uv run python check_gate1.py

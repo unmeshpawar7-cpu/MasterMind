@@ -1,3 +1,4 @@
+# Module 6 | SQLite and SQL queries
 """Run SQL against the app's database and print the result as a table.
 
 Usage (from the repository root):

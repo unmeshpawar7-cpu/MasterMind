@@ -1,3 +1,4 @@
+# Module 6 | SQLite and SQL queries
 """Self-checker for the Module 6 lab: six SQL queries.
 
 Run from the repository root:  uv run python check_sql.py

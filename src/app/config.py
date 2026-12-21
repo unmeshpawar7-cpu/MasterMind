@@ -1,3 +1,4 @@
+# Module 5 | Day 3 | Gate 1 debugging and logging
 import os
 from pathlib import Path
 

@@ -3,7 +3,15 @@ name = "ticket"
 version = "0.1.0"
 description = "Load, validate and summarize support tickets from CSV or JSON."
 requires-python = ">=3.10"
-dependencies = []
+dependencies = [
+    "alembic>=1.20.1",
+    "pandas>=2.3.3",
+    "pandera[pandas]>=0.37.1",
+    "polars>=2.0.0",
+    "psycopg[binary]>=3.3.10",
+    "pydantic>=2.14.4",
+    "sqlalchemy>=2.0.59",
+]
 
 [build-system]
 requires = ["hatchling"]

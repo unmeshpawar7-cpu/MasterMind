@@ -4,3 +4,6 @@ __pycache__/
 .env
 reports/
 db/
+data/tickets_clean.csv
+data/tickets_validated.csv
+data/quarantine/tickets_quarantine.csv
