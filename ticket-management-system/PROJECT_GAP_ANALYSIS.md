@@ -3,8 +3,8 @@
 A comparison of the Zero to Production course (Modules 3 to 15, ticket variant) with this repository, the gaps
 found on 18 December 2026, and how each was closed. How the result works is in [LOGIC.md](LOGIC.md).
 
-**Reference used.** The course kits in `../zero_to_production-main/` are a copy of the reference repository's
-download, kept to the ticket app. Module 3's kit (`models.py`, `sample_data.py`, `check_models.py`) came from the
+**Reference used.** The course kits from the reference repository (https://github.com/surendrapanpaliya/zero_to_production),
+ticket app only, were kept in `zero_to_production-main/` until commit `2f9c6d5` and are still in the Git history. Module 3's kit (`models.py`, `sample_data.py`, `check_models.py`) came from the
 same download. Each module's README and its solution code were compared with this project. The checkers ship with
 the kits, and they were run unmodified.
 

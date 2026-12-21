@@ -16,7 +16,6 @@ Exit code: 0 = succeeded or skipped, 1 = blocked or failed.
 """
 import argparse
 import logging
-import sys
 import time
 from pathlib import Path
 
