@@ -62,7 +62,7 @@ function categoriesCard(categories, reload) {
       }, "Delete") : null))));
   return h("section", { class: "card" }, h("h2", {}, "Categories"),
     h("div", { class: "table-wrap" }, h("table", { class: "responsive" },
-      h("thead", {}, h("tr", {}, ["Category", "Tickets", "Status", ""].map((t) => h("th", { scope: "col" }, t)))),
+      h("thead", {}, h("tr", {}, ["Category", "Tickets", "Status", h("span", { class: "visually-hidden" }, "Actions")].map((t) => h("th", { scope: "col" }, t)))),
       h("tbody", {}, rows))),
     h("h3", {}, "Add a category"), form);
 }

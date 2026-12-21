@@ -1,5 +1,7 @@
 # Ticket Management System
 
+[![CI](https://github.com/unmeshpawar7-cpu/MasterMind/actions/workflows/ci.yml/badge.svg?branch=TEST1)](https://github.com/unmeshpawar7-cpu/MasterMind/actions/workflows/ci.yml)
+
 A support ticket triage and management system, built by following Modules 3 to 21 of the
 *Zero to Production* programme. It has these parts, sharing one database:
 
@@ -78,9 +80,12 @@ uv run python -c "import secrets; print(secrets.token_hex(32))"    # paste the r
 | --- | --- | --- |
 | `JWT_SECRET` | none (required) | At least 32 characters; signs the login tokens. Without it, logins fail with a clear error |
 | `DATABASE_URL` | `sqlite:///db/dev.db` | e.g. `postgresql://app:secret@localhost:5432/tickets` |
-| `APP_ENV` | `dev` | `prod` stops accounts in `config/users.json` from signing in before the seed has copied them into the database |
+| `APP_ENV` | `dev` | `prod` stops accounts in `config/users.json` from signing in before the seed has copied them into the database, turns off `/docs`, `/redoc`, `/openapi.json` and registration by default, and sends HSTS |
 | `TOKEN_MINUTES` | 30 | How long a token lasts |
-| `ALLOW_REGISTRATION` | true | Set to false to allow only admin-created accounts |
+| `ALLOW_REGISTRATION` | true (false when `APP_ENV=prod`) | Set to false to allow only admin-created accounts |
+| `API_DOCS` | true (false when `APP_ENV=prod`) | Serve the Swagger and ReDoc pages and the OpenAPI document |
+| `MAX_BODY_BYTES` | 1048576 | Larger request bodies are refused with `413 payload_too_large` |
+| `PIPELINE_STALE_MINUTES` | 60 | A run still `running` after this long is flagged on the Pipeline page as probably stopped |
 | `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_SECONDS` | 5, 900 | Failed logins per username before a 429 |
 | `LOG_LEVEL` | INFO | DEBUG, INFO, WARNING, ERROR |
 | `API_BASE_URL`, `API_TOKEN` | see file | Module 11 ingestion from the helpdesk API |
@@ -111,7 +116,8 @@ uv run uvicorn app.api.main:app --reload
 | --- | --- |
 | <http://127.0.0.1:8000/> | The web UI |
 | <http://127.0.0.1:8000/docs> | Interactive API documentation (Authorize with a username and password) |
-| <http://127.0.0.1:8000/health> | Health check |
+| <http://127.0.0.1:8000/health> | Liveness check (the process answers) |
+| <http://127.0.0.1:8000/health/ready> | Readiness check (the database answers); 503 when it does not |
 
 ### Development accounts
 
@@ -132,7 +138,7 @@ New requester accounts can be registered from the sign-in page. To add a bootstr
 ## Running the tests
 
 ```bash
-uv run pytest                        # 205 tests: course safety net, API, security, pipeline, UI wiring, model, assistant
+uv run pytest                        # 211 tests: course safety net, API, security, pipeline, UI wiring, model, assistant
 ```
 
 To run the same suite on PostgreSQL, point it at an **empty, disposable** database; it is wiped for every test:
@@ -141,7 +147,22 @@ To run the same suite on PostgreSQL, point it at an **empty, disposable** databa
 TEST_DATABASE_URL=postgresql://postgres@localhost:5432/tickets_test uv run pytest
 ```
 
-The course's self-checkers, one per lab, run from the repository root:
+Browser tests drive the web UI in a real browser against a live server on a scratch database: every screen,
+the dashboard figures and filters against the API, role limits, raising a ticket, phone width, and an axe-core
+accessibility scan of all 12 screens (no findings at any level is the pass mark). They live in `e2e/`, outside
+`tests/`, so the course's `check_tests` stays browser-free:
+
+```bash
+uv run --group e2e playwright install chromium firefox    # once
+uv run --group e2e pytest e2e                             # 26 tests; E2E_BROWSER=firefox for Firefox
+```
+
+GitHub Actions runs all of this on every push to TEST1 or main ([.github/workflows/ci.yml](../.github/workflows/ci.yml)):
+lint, the suite on SQLite and on PostgreSQL 18, the browser tests in Chromium and Firefox, every course checker
+on a freshly built database, and the Module 21 checkpoint.
+
+The course's self-checkers, one per lab, run from the repository root. `check_pipeline` (Module 12) reads the
+kit's landing file: copy it in first with `mkdir -p data/landing && cp data/kit/tickets_api.csv data/landing/`.
 
 ```bash
 uv run python check_api.py           # likewise check_models, check_loaders, check_tests, check_sql,
@@ -238,8 +259,6 @@ See [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) for the full tree.
 - Pipeline runs started from the UI run inside the request, with no file-size limit: fine for the course's feeds,
   not for large files (100,000 rows take about 3 s and peak at about 195 MB of memory). Loads of simultaneous runs take turns. See
   [PROJECT_GAP_ANALYSIS.md](PROJECT_GAP_ANALYSIS.md#5-decisions-and-remaining-limits).
-- The UI has no automated tests in the pytest suite (that would need a browser dependency); it was checked
-  end to end in a browser during development (see the implementation plan, section 6).
 - The app uses one light theme; it does not follow the operating system's dark mode.
 - The assistant's cache, daily spend and p95 latency live in the server process: they reset on restart and are
   not shared between several server processes. Guardrails are pattern checks: they stop common attacks, not all.
@@ -250,25 +269,30 @@ The application is **not production-ready**. The code is tested, but these are s
 
 **Remaining risks**
 - Average and median time to resolve read every resolved ticket on each dashboard view (an all-time figure).
-- A run killed mid-stage stays `running` until someone resumes it; there is no stale-run detection.
+- A run killed mid-stage stays `running` until someone resumes it. The Pipeline page flags it after
+  `PIPELINE_STALE_MINUTES`, but nothing resumes it automatically.
 - Resume reuses files in `data/stage/runs/`, so it needs the same disk.
 - Running an older feed after a newer one puts the older values back (the run history shows it).
 - Rejected rows keep the raw record, including customer names, with no retention limit.
 - SQLite: a load waiting more than 5 s for another load fails with `database is locked` and is retried, and long
   loads block the app's own writes.
-- `/docs` is open, there is no request size limit, registration is open, and text search scans every ticket.
+- Text search scans every ticket (no full-text index).
+- All team accounts in the local demo database share one password; give each person their own before real use.
 - The SLA model has never seen this desk's tickets; its scores are a demonstration until it is retrained on real,
   labelled history. Assistant traces have no retention limit. The offline stand-in is not a language model.
 
 **Not yet tested**: the assistant with a real model provider (only the offline stand-in was run), several server processes, feeds over 100,000 rows, network or
-database failover, `APP_ENV=prod` behind a proxy, browsers other than Edge, and screen readers.
+database failover, `APP_ENV=prod` behind a proxy, Safari, and screen readers (the axe scan checks the markup, not
+a screen reader's experience).
 
 **Required before deploying**
 - PostgreSQL (not SQLite), with `uv run alembic upgrade head`.
 - `APP_ENV=prod` and a strong signing secret. Never run the demo seed: it creates accounts with training passwords.
-- A reverse proxy for HTTPS, request size limits and per-address rate limiting; one server process, or the login
-  limiter moved to shared storage; `/docs` restricted.
+- A reverse proxy for HTTPS and per-address rate limiting; one server process, or the login limiter moved to
+  shared storage. (`APP_ENV=prod` already hides `/docs`, closes registration, sends HSTS and the app refuses
+  bodies over `MAX_BODY_BYTES`.)
 - Large feeds run from the command line or a scheduler, not the web page; `data/stage/` on a persistent disk, with
   finished runs cleared regularly.
-- Monitoring of `/health` and alerts on pipeline runs that are `failed`, `blocked` or stuck in `running`; database
+- Monitoring of `/health` (liveness) and `/health/ready` (database) and alerts on pipeline runs that are `failed`,
+  `blocked` or flagged as stuck (`stale_runs` in `GET /api/v2/pipeline/summary`); database
   backups.

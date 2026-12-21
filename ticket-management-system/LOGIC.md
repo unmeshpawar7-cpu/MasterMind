@@ -321,6 +321,7 @@ Failures and resume:
 - Any other exception marks the run `failed` with `failed_stage` and `error`. If the load failed, `failed` holds the number of accepted rows not loaded.
 - `resume_run(run_id)` re-enters `Run.execute`, which skips every stage in `completed_stages` and reuses the staged files.
 - Extract refuses to resume if the source's checksum has changed.
+- `store.stale_runs(conn, older_than)` lists runs still `running` after `PIPELINE_STALE_MINUTES`; `store.summary` returns them as `stale_runs` and `views/pipeline.js` shows a warning that links to each. They are reported, never changed: a slow run may still be working.
 - `fail_at` simulates a crash in any stage. For load, it fails inside the transaction, which proves the rollback.
 
 ### 8.5 Persistence of the run

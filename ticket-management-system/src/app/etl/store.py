@@ -3,7 +3,7 @@
 Loading reuses the course upserts (Module 12: INSERT ... ON CONFLICT) and the app's activity log, so a change the
 pipeline makes shows up in the ticket's history like any other change.
 """
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.engine import Connection
@@ -104,8 +104,24 @@ def list_rejections(conn: Connection, run_id: int, *, kind: str | None = None, l
     return [dict(r) for r in rows], total
 
 
-def summary(conn: Connection, recent: int = 10) -> dict:
-    """Totals over every run, rejections by rule, and the quality of the latest runs."""
+def stale_runs(conn: Connection, older_than: timedelta) -> list[int]:
+    """Runs still marked running after this long: their process probably stopped (a crash or a restart).
+
+    They are only reported, so an admin can resume them; a slow run that is still working is never touched.
+    """
+    cutoff = now_utc() - older_than
+    rows = conn.execute(select(pipeline_runs.c.run_id, pipeline_runs.c.started_at)
+                        .where(pipeline_runs.c.status == "running")).all()
+    return sorted(run_id for run_id, started in rows if started is not None and as_utc(started) < cutoff)
+
+
+def as_utc(moment: datetime) -> datetime:
+    """SQLite gives back naive datetimes (stored in UTC); PostgreSQL gives aware ones."""
+    return moment.replace(tzinfo=timezone.utc) if moment.tzinfo is None else moment
+
+
+def summary(conn: Connection, recent: int = 10, stale_after: timedelta = timedelta(minutes=60)) -> dict:
+    """Totals over every run, rejections by rule, the quality of the latest runs, and runs that look stuck."""
     by_status = dict(conn.execute(select(pipeline_runs.c.status, func.count())
                                   .group_by(pipeline_runs.c.status)).all())
     totals = conn.execute(select(*[func.coalesce(func.sum(pipeline_runs.c[c]), 0).label(c) for c in SUMMED])
@@ -115,7 +131,8 @@ def summary(conn: Connection, recent: int = 10) -> dict:
                          .order_by(func.count().desc(), pipeline_rejections.c.rule)).mappings().all()
     latest, _ = list_runs(conn, limit=recent)
     return {"runs": {s: by_status.get(s, 0) for s in RUN_STATUSES}, "totals": dict(totals),
-            "rejections_by_rule": [dict(r) for r in rules], "recent_runs": latest}
+            "rejections_by_rule": [dict(r) for r in rules], "recent_runs": latest,
+            "stale_runs": stale_runs(conn, stale_after), "stale_after_minutes": int(stale_after.total_seconds() // 60)}
 
 
 # ---------------------------------------------------------------- loading tickets

@@ -14,8 +14,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 log = logging.getLogger(__name__)
 
 CODES = {400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found",
-         405: "method_not_allowed", 409: "conflict", 422: "validation_error", 429: "too_many_requests",
-         500: "internal_error"}
+         405: "method_not_allowed", 409: "conflict", 413: "payload_too_large", 422: "validation_error",
+         429: "too_many_requests", 500: "internal_error"}
 
 
 class ErrorDetail(BaseModel):

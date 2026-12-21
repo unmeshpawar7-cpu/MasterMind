@@ -7,14 +7,16 @@ The API is built with FastAPI. While the server runs, the live OpenAPI contract 
 accounts. Select **Authorize**, sign in, then pick any endpoint and select **Execute**. Every v2 request body
 comes with a working example, the sign-in survives a page reload, and the filter box finds endpoints by path or
 group. `/redoc` shows the same contract for reading; import `/openapi.json` into Postman or another client.
-The guide, groups and settings are in `src/app/api/openapi_docs.py`.
+The guide, groups and settings are in `src/app/api/openapi_docs.py`. With `APP_ENV=prod`, `/docs`, `/redoc`
+and `/openapi.json` are turned off (404) unless `API_DOCS=true`.
 
 | Base path | Purpose |
 | --- | --- |
 | `/api/v2` | Ticket management: accounts, tickets, comments, categories, dashboards, activity |
 | `/api/v1/tickets` | The course contract from Modules 14 and 15, unchanged ([docs/api-spec-v1.md](docs/api-spec-v1.md)) |
 | `/token` | OAuth2 password login (form fields), used by `/docs` |
-| `/health` | `{"status": "ok"}` |
+| `/health` | Liveness: `{"status": "ok"}` while the process answers |
+| `/health/ready` | Readiness: `{"status": "ok", "database": "ok"}`, or 503 `{"status": "unavailable", "database": "unreachable"}` |
 | `/` and `/app/` | The web UI |
 
 ## 1. Conventions
@@ -53,6 +55,7 @@ password, or when an admin changes the user's role, deactivates them or resets t
 | 403 | `forbidden` | Signed in, but the role or ownership does not allow it |
 | 404 | `not_found` | No such resource, **or** a ticket the caller may not see (no hint either way) |
 | 409 | `conflict` | Duplicate username, email or category; a category in use; locking yourself out |
+| 413 | `payload_too_large` | The request body is over `MAX_BODY_BYTES` (1 MiB by default), declared or streamed |
 | 422 | `validation_error` | The body or query does not match the schema (unknown fields are refused) |
 | 429 | `too_many_requests` | Too many failed logins for that username; see `Retry-After` |
 | 500 | `internal_error` | Unexpected failure; the message carries the request ID, never internal details |
@@ -217,7 +220,7 @@ Admins only (401 without a token, 403 below admin). How runs work is in [PIPELIN
 
 | Method and path | Answer |
 | --- | --- |
-| `GET /pipeline/summary` | `runs` (count per status), `totals` (sums of `records_read`, `duplicates`, `rejected`, `accepted`, `inserted`, `updated`, `unchanged`, `failed`), `rejections_by_rule` (`kind`, `rule`, `n`), `recent_runs` (10) |
+| `GET /pipeline/summary` | `runs` (count per status), `totals` (sums of `records_read`, `duplicates`, `rejected`, `accepted`, `inserted`, `updated`, `unchanged`, `failed`), `rejections_by_rule` (`kind`, `rule`, `n`), `recent_runs` (10), `stale_runs` (IDs of runs still `running` after `stale_after_minutes`, from `PIPELINE_STALE_MINUTES`; reported, never changed) |
 | `GET /pipeline/sources` | the files that may be run: `path`, `kind` (`csv`, `json`, `api`), `size_bytes`, `modified_at`, `loaded_by_run` (the succeeded run that loaded this exact content, or null) |
 | `GET /pipeline/runs` | `PipelineRunPage`, newest first; `status` filter, `limit` (1–100, default 20), `offset` |
 | `POST /pipeline/runs` | body `{"source": "<a path from /sources>", "strict": false, "force": false}`; runs it now; **201** + `Location` with the run, whatever its status (`succeeded`, `blocked`, `failed`, `skipped`). 400 for a path not in `/sources` |

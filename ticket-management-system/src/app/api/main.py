@@ -17,9 +17,11 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import openapi_docs, v2
 from app.api.assistant import router as assistant_router
@@ -66,7 +68,10 @@ def create_app(store: Store | SqlRepository | None = None, engine: Engine | None
                   description=openapi_docs.description(settings["environment"],
                                                     bootstrap_login_allowed() and only_training_accounts(engine)),
                   openapi_tags=openapi_docs.TAGS, contact=openapi_docs.CONTACT,
-                  swagger_ui_parameters=openapi_docs.SWAGGER_UI_PARAMETERS)
+                  swagger_ui_parameters=openapi_docs.SWAGGER_UI_PARAMETERS,
+                  docs_url="/docs" if settings["api_docs"] else None,
+                  redoc_url="/redoc" if settings["api_docs"] else None,
+                  openapi_url="/openapi.json" if settings["api_docs"] else None)
     app.state.engine = engine
     app.state.store = store or SqlRepository(engine)
     app.state.account_lookup = account_lookup(engine)
@@ -79,7 +84,18 @@ def create_app(store: Store | SqlRepository | None = None, engine: Engine | None
 
     @app.get("/health", tags=["health"])
     def health() -> dict:
+        """Liveness: the process answers."""
         return {"status": "ok"}
+
+    @app.get("/health/ready", tags=["health"], responses={503: {"description": "The database cannot be reached"}})
+    def ready() -> JSONResponse:
+        """Readiness: the database answers too. For a load balancer or a monitor."""
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+        except SQLAlchemyError:
+            return JSONResponse({"status": "unavailable", "database": "unreachable"}, status_code=503)
+        return JSONResponse({"status": "ok", "database": "ok"})
 
     app.include_router(scoring_router)     # Module 19: POST /api/v1/tickets/score (before v1's /tickets/{id} routes)
     app.include_router(v1_router)

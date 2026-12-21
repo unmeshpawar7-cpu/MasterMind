@@ -30,15 +30,24 @@ def env_bool(name: str, default: bool) -> bool:
     return default
 
 
+PRODUCTION = ("prod", "production")
+
+
 def get_settings() -> dict:
     load_dotenv()
+    production = os.environ.get("APP_ENV", "dev").strip().lower() in PRODUCTION
     return {
         "app_name": os.environ.get("APP_NAME", "ticket-management-system"),
         "environment": os.environ.get("APP_ENV", "dev"),
         "database_url": os.environ.get("DATABASE_URL", ""),
         "log_level": os.environ.get("LOG_LEVEL", "INFO").upper(),
         "token_minutes": env_int("TOKEN_MINUTES", 30),
-        "allow_registration": env_bool("ALLOW_REGISTRATION", True),
+        # In production, self-registration and the interactive API docs are off unless switched on.
+        "allow_registration": env_bool("ALLOW_REGISTRATION", not production),
+        "api_docs": env_bool("API_DOCS", not production),
+        "production": production,
+        "max_body_bytes": env_int("MAX_BODY_BYTES", 1_048_576),
+        "pipeline_stale_minutes": env_int("PIPELINE_STALE_MINUTES", 60),
         "login_max_failures": env_int("LOGIN_MAX_FAILURES", 5),
         "login_window_seconds": env_int("LOGIN_WINDOW_SECONDS", 900),
         # Module 16: browser apps on other origins that may call the API (React on :5173, Angular on :4200).

@@ -67,7 +67,7 @@ spaces around column names.
 
 | Status | Meaning | What to do |
 | --- | --- | --- |
-| `running` | in progress, or the process died before it could record a failure | if nothing is running, resume it |
+| `running` | in progress, or the process died before it could record a failure | if nothing is running, resume it. After `PIPELINE_STALE_MINUTES` (60) the run is listed in `stale_runs` and the Pipeline page shows a warning linking to it; its status is not changed |
 | `succeeded` | every stage finished and the table matches the accepted rows | nothing |
 | `blocked` | the quality gate failed; nothing was loaded | read `error` and the rejected rows; get a corrected file from the producer and run that |
 | `failed` | a stage raised an error; see `failed_stage` and `error` | fix the cause, then `resume` |

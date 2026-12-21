@@ -29,6 +29,10 @@ dependencies = [
 dev = [
     "pytest>=8.3",
 ]
+e2e = [
+    "axe-playwright-python>=0.1.10",
+    "playwright>=1.66.1",
+]
 
 [build-system]
 requires = ["hatchling"]

@@ -9,6 +9,7 @@ Every technology below is the one the course teaches; nothing was added except w
 | Language | Python 3.12 | Proposal (Python baseline) |
 | Project and dependencies | uv, `pyproject.toml`, `uv.lock`, `src/` layout, hatchling | 4 |
 | Tests | pytest (fixtures, parametrize, `tmp_path`, `caplog`, FastAPI `TestClient`) | 5, 14 |
+| Continuous integration | GitHub Actions (`.github/workflows/ci.yml` at the repository root): lint, tests on SQLite and PostgreSQL 18, course checkers | added |
 | Database | SQLite for development (`db/dev.db`), PostgreSQL for production (psycopg 3) | 6, 7 |
 | Data access | SQLAlchemy Core (no ORM), Alembic migrations | 7 |
 | Data processing | pandas, Polars | 9 |
@@ -123,7 +124,7 @@ ticket-management-system/
 │   ├── api/
 │   │   ├── main.py                              App factory: wiring only (state, routers, middleware, errors, UI)
 │   │   ├── errors.py                            AppError, the one error shape, exception handlers
-│   │   ├── middleware.py                        Request ID, request logging, security headers, CSP for the UI
+│   │   ├── middleware.py                        Request ID, request logging, security headers, CSP, HSTS in prod, body-size limit (413)
 │   │   ├── security.py                          Passwords, tokens, current user, role ladder (Module 15)
 │   │   ├── permissions.py                       Who may see, edit and comment on a ticket
 │   │   ├── deps.py                              FastAPI dependencies: services and the signed-in user
@@ -158,6 +159,7 @@ ticket-management-system/
 │
 ├── tools/mock_api.py                            Local helpdesk API for ingestion (Module 11)
 ├── tests/                                       pytest: course safety net (Module 5) + API, security, migrations, pipeline, UI wiring
+├── e2e/                                         Browser tests (Playwright + axe-core), run apart from tests/: `uv run --group e2e pytest e2e`
 ├── check_*.py                                   The course's self-checkers, one per lab (Modules 3–20);
 │                                                check_assistant.py and checkpoint.py for Module 21 (written here)
 └── review_v02.py                                The Gate 2 pipeline review (Module 13)
@@ -169,7 +171,7 @@ Generated at run time and never committed (`data/stage/runs/` holds each pipelin
 ## 4. Request flow example: changing a ticket's status
 
 1. The browser sends `PATCH /api/v2/tickets/T-104` with `{"status": "pending"}` and the bearer token.
-2. `middleware.py` gives the request an ID and logs it when it finishes.
+2. `middleware.py` gives the request an ID, refuses a body over `MAX_BODY_BYTES` (413), and logs it when it finishes.
 3. FastAPI validates the body against `TicketPatch` (unknown fields or values are a 422).
 4. `security.current_user` (through `deps.SignedIn`) decodes the token, loads the account from the
    database, and refuses deactivated accounts and tokens issued before the last logout (401).

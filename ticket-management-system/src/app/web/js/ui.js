@@ -337,8 +337,9 @@ export function columnChart(rows, { onSelect, unit = "tickets", color = "#257de0
     yAxis, plot, h("span"), h("div", { class: "col-labels" }, rows.map((row) => h("span", {}, row.label))));
 }
 
-// A card for one chart: title, a line saying what is counted, then the chart.
-export function chartCard(title, subtitle, chart) {
+// A card for one chart: title, a line saying what is counted, then the chart. `level` keeps the page's
+// heading outline in order (2 for a chart straight under the page title, 3 inside a titled section).
+export function chartCard(title, subtitle, chart, level = 3) {
   return h("section", { class: "card chart-card" },
-    h("div", { class: "chart-head" }, h("h3", {}, title), h("p", { class: "muted small" }, subtitle)), chart);
+    h("div", { class: "chart-head" }, h(`h${level}`, { class: "chart-title" }, title), h("p", { class: "muted small" }, subtitle)), chart);
 }

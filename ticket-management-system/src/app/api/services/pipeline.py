@@ -1,10 +1,11 @@
 """Pipeline monitoring for admins: runs, rejected rows, the sources that can be run, and starting or resuming a run."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy.engine import Engine
 
 from app.api.errors import AppError, not_found
+from app.config import get_settings
 from app.etl import runner, stages, store
 from app.sources import file_checksum
 
@@ -43,8 +44,9 @@ class PipelineService:
             return store.list_rejections(conn, run_id, kind=kind, limit=limit, offset=offset)
 
     def summary(self) -> dict:
+        minutes = get_settings()["pipeline_stale_minutes"]
         with self.engine.connect() as conn:
-            return store.summary(conn)
+            return store.summary(conn, stale_after=timedelta(minutes=minutes))
 
     def sources(self) -> list[dict]:
         with self.engine.connect() as conn:

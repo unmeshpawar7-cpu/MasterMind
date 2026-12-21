@@ -103,7 +103,7 @@ export async function usersView(ctx) {
       if (!page.items.length) { clear(results, emptyState("No users match.")); return; }
       clear(results,
         h("div", { class: "table-wrap" }, h("table", { class: "responsive" },
-          h("thead", {}, h("tr", {}, ["User", "Email", "Role", "Status", "Joined", ""].map((t) => h("th", { scope: "col" }, t)))),
+          h("thead", {}, h("tr", {}, ["User", "Email", "Role", "Status", "Joined", h("span", { class: "visually-hidden" }, "Actions")].map((t) => h("th", { scope: "col" }, t)))),
           h("tbody", {}, page.items.map((user) => h("tr", {},
             h("td", { class: "title-cell" }, h("strong", {}, user.full_name), h("span", { class: "muted" }, user.username)),
             h("td", { "data-label": "Email" }, user.email || "—"),

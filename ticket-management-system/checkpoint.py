@@ -59,7 +59,10 @@ for _ in range(200):
         break
     time.sleep(0.05)
 http = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=120)
-token = http.post("/token", data={"username": "vera", "password": "vera-pass-1"}).json()["access_token"]
+signed_in = http.post("/token", data={"username": "vera", "password": "vera-pass-1"})
+if signed_in.status_code != 200:
+    sys.exit(f"Could not sign in as vera ({signed_in.status_code}: {signed_in.text}). Is JWT_SECRET set, in .env or the shell?")
+token = signed_in.json()["access_token"]
 AUTH = {"Authorization": f"Bearer {token}"}
 print(f"Checkpoint: the live API on port {port}, provider {os.environ.get('LLM_PROVIDER', 'offline')}\n")
 

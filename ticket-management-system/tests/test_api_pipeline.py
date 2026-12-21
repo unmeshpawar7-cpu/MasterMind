@@ -54,7 +54,7 @@ def test_an_admin_runs_a_source_and_follows_it(client, as_user, engine, workdir)
     assert summary["totals"]["records_read"] == read == 5
     assert {(x["rule"], x["n"]) for x in summary["rejections_by_rule"]} == {("exact_repeat", 1), ("contract:status", 1)}
 
-    detail = client.get(f"/api/v2/tickets/T-930/activity", headers=admin).json()
+    detail = client.get("/api/v2/tickets/T-930/activity", headers=admin).json()
     assert detail[-1]["action"] == "imported" and detail[-1]["actor"] is None
 
 

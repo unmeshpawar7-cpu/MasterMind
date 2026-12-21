@@ -80,6 +80,8 @@ class PipelineSummaryOut(BaseModel):
     totals: dict[str, int]
     rejections_by_rule: list[RuleCount]
     recent_runs: list[PipelineRunOut]
+    stale_runs: list[int] = Field(description="Runs still 'running' after stale_after_minutes: probably stopped; resume them")
+    stale_after_minutes: int
 
 
 class PipelineSourceOut(BaseModel):
