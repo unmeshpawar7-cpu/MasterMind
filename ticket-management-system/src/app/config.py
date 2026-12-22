@@ -45,6 +45,8 @@ def get_settings() -> dict:
         # In production, self-registration and the interactive API docs are off unless switched on.
         "allow_registration": env_bool("ALLOW_REGISTRATION", not production),
         "api_docs": env_bool("API_DOCS", not production),
+        # The landing page's live ticket totals (no sign-in). Off in production unless switched on.
+        "public_stats": env_bool("PUBLIC_STATS", not production),
         "production": production,
         "max_body_bytes": env_int("MAX_BODY_BYTES", 1_048_576),
         "pipeline_stale_minutes": env_int("PIPELINE_STALE_MINUTES", 60),

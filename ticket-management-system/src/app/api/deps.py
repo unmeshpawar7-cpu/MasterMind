@@ -9,6 +9,7 @@ from app.api.services.auth import AuthService
 from app.api.services.categories import CategoryService
 from app.api.services.dashboard import DashboardService
 from app.api.services.pipeline import PipelineService
+from app.api.services.public import PublicService
 from app.api.services.tickets import TicketService
 from app.api.services.users import UserService
 
@@ -41,6 +42,10 @@ def pipeline_service(request: Request) -> PipelineService:
     return PipelineService(request.app.state.engine)
 
 
+def public_service(request: Request) -> PublicService:
+    return PublicService(request.app.state.engine)
+
+
 Auth = Annotated[AuthService, Depends(auth_service)]
 Users = Annotated[UserService, Depends(user_service)]
 Tickets = Annotated[TicketService, Depends(ticket_service)]
@@ -48,6 +53,7 @@ Categories = Annotated[CategoryService, Depends(category_service)]
 Dashboards = Annotated[DashboardService, Depends(dashboard_service)]
 Activity = Annotated[ActivityService, Depends(activity_service)]
 Pipeline = Annotated[PipelineService, Depends(pipeline_service)]
+Public = Annotated[PublicService, Depends(public_service)]
 
 SignedIn = Annotated[dict, Depends(require_role("user"))]
 Agent = Annotated[dict, Depends(require_role("clerk"))]

@@ -10,7 +10,7 @@ import {
 
 const NUMBER_FIELDS = ["category_id", "assignee_id"];
 
-function buildForm(ticket, categories, agents) {
+function buildForm(ticket, categories, agents, presetCategory = "") {
   const agent = session.hasRole("clerk");
   const value = (name, fallback = "") => (ticket && ticket[name] !== null && ticket[name] !== undefined ? ticket[name] : fallback);
   const categoryOptions = [["", "No category"], ...categories.map((c) => [String(c.category_id), c.name])];
@@ -22,7 +22,7 @@ function buildForm(ticket, categories, agents) {
     field("Description", h("textarea", { name: "description", maxlength: "10000", text: value("description") }),
       { wide: true, hint: "What happened, what you expected, and any error messages" }),
     field("Priority", select("priority", Object.entries(PRIORITY_LABELS), value("priority", "medium"))),
-    field("Category", select("category_id", categoryOptions, ticket && ticket.category ? ticket.category.category_id : "")),
+    field("Category", select("category_id", categoryOptions, ticket && ticket.category ? ticket.category.category_id : presetCategory)),
   ];
   if (agent) {
     const assignee = ticket && ticket.assignee ? ticket.assignee.user_id : "";
@@ -101,7 +101,9 @@ export async function ticketFormView(ctx) {
     return;
   }
 
-  const form = buildForm(ticket, categories, agents);
+  const wanted = ctx.query.get("category");
+  const preset = !editing && categories.some((c) => String(c.category_id) === wanted) ? wanted : "";
+  const form = buildForm(ticket, categories, agents, preset);
   const save = h("button", { class: "primary", type: "submit" }, editing ? "Save changes" : "Create ticket");
   const cancelHref = editing ? `#/tickets/${encodeURIComponent(ticket.ticket_id)}` : "#/tickets";
   form.append(h("div", { class: "actions" }, save, h("a", { class: "button", href: cancelHref }, "Cancel")));

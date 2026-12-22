@@ -498,3 +498,26 @@ class AdminOverviewOut(BaseModel):
 
 def next_offset(offset: int, limit: int, total: int) -> int | None:
     return offset + limit if offset + limit < total else None
+
+
+# ------------------------------------------------------------ public overview (the landing page)
+
+class PublicTicketTotals(BaseModel):
+    total: int = Field(description="Every ticket in the service desk")
+    unresolved: int = Field(description="Open, in progress or pending")
+    resolved: int = Field(description="Resolved or closed")
+
+
+class PublicCategory(BaseModel):
+    category_id: int
+    name: str
+    description: str | None = None
+    tickets: int | None = Field(None, description="Tickets in this category; null while PUBLIC_STATS is off")
+
+
+class PublicOverviewOut(BaseModel):
+    tickets: PublicTicketTotals | None = Field(description="Ticket totals; null while PUBLIC_STATS is off")
+    categories: list[PublicCategory] = Field(description="Active service categories, by name")
+    sla_target_hours: dict[str, float] = Field(description="Hours to resolve a ticket of each priority")
+    registration_open: bool = Field(description="Whether visitors can create their own account")
+    api_docs: bool = Field(description="Whether the interactive API docs (/docs) are served")

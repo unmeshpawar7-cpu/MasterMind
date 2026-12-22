@@ -5,6 +5,7 @@ import { ROLE_LABELS, clear, h, toast } from "./ui.js";
 import { adminView } from "./views/admin.js";
 import { assistantView } from "./views/assistant.js";
 import { loginView, registerView } from "./views/auth.js";
+import { landingView, scrollToSection } from "./views/landing.js";
 import { dashboardView } from "./views/dashboard.js";
 import { pipelineRunView, pipelineView } from "./views/pipeline.js";
 import { profileView } from "./views/profile.js";
@@ -13,6 +14,8 @@ import { ticketFormView } from "./views/ticket-form.js";
 import { ticketsView } from "./views/tickets.js";
 import { usersView } from "./views/users.js";
 
+route("/", landingView, { auth: false, title: "Home" });
+route("/home", landingView, { auth: false, title: "Home" });
 route("/login", loginView, { auth: false, title: "Sign in" });
 route("/register", registerView, { auth: false, title: "Create an account" });
 route("/dashboard", dashboardView, { title: "Dashboard" });
@@ -57,7 +60,17 @@ function userChip(user) {
 function renderNav(path = window.location.hash.slice(1).split("?")[0]) {
   const user = session.user;
   if (!user || !session.token) {
-    clear(nav, h("a", { href: "#/login" }, "Sign in"), h("a", { href: "#/register" }, "Register"));
+    const home = path === "" || path === "/" || path === "/home";
+    const here = (href) => (path === href || (href === "/" && home) ? { class: "active", "aria-current": "page" } : {});
+    const section = (name, label) => h("a", { href: `#/home?section=${name}`, dataset: { section: name } }, label);
+    clear(nav,
+      h("a", { href: "#/", ...here("/") }, "Home"),
+      section("services", "Services"),
+      section("how", "How it works"),
+      section("faq", "FAQ"),
+      h("a", { href: "#/login", ...here("/login") }, "Sign in"),
+      h("a", { href: "#/register", class: path === "/register" ? "nav-cta active" : "nav-cta",
+        "aria-current": path === "/register" ? "page" : null }, "Register"));
   } else {
     const links = [["/dashboard", "Dashboard"], ["/tickets", "Tickets"], ["/tickets/new", "New ticket"]];
     if (session.hasRole("viewer")) links.push(["/assistant", "Assistant"]);
@@ -127,6 +140,18 @@ window.addEventListener("route-changed", (event) => renderNav(event.detail));
 window.addEventListener("session-changed", () => renderNav());
 window.addEventListener("session-expired", (event) => {
   navigate(`#/login?reason=${encodeURIComponent(event.detail || "Please sign in again.")}`);
+});
+
+// Section links on the landing page scroll in place; from any other page they open it at that section.
+document.addEventListener("click", (event) => {
+  const link = event.target.closest("a[data-section]");
+  if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (scrollToSection(link.dataset.section)) {
+    event.preventDefault();
+    history.replaceState(null, "", link.getAttribute("href"));
+    nav.classList.remove("open");
+    toggle.setAttribute("aria-expanded", "false");
+  }
 });
 
 // The skip link moves focus without touching the hash, which the router owns.

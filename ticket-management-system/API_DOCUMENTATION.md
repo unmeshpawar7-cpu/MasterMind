@@ -215,6 +215,7 @@ Usernames listed in `config/users.json` are reserved for those bootstrap account
 
 | Method and path | Role | Answer |
 | --- | --- | --- |
+| `GET /public/overview` | none | The landing page's figures: `tickets` (`total`, `unresolved`, `resolved`), active `categories` (`category_id`, `name`, `description`, `tickets`), `sla_target_hours`, `registration_open`, `api_docs`. No ticket or person is ever included. `tickets` and each category's `tickets` are null while `PUBLIC_STATS=false` (the default when `APP_ENV=prod`) |
 | `GET /dashboard` | user | Counts, KPIs with trends, SLA, my work, charts and recent activity (below) |
 | `GET /dashboard/analytics` | user | Created vs resolved, backlog trend, workload, first response, top customers, categories, ages, resolution times |
 | `GET /sla-targets` | user | `{"critical": 4, "high": 8, "medium": 24, "low": 72}`: hours to resolve per priority |

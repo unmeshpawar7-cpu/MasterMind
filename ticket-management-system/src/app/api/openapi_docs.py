@@ -12,6 +12,7 @@ DEV_ACCOUNTS = (
 TAGS = [
     {"name": "health", "description": "Is the server up? No sign-in needed."},
     {"name": "auth", "description": "OAuth2 password sign-in used by the **Authorize** button (form fields)."},
+    {"name": "v2: public", "description": "The landing page's overview: totals, service categories and SLA targets. No sign-in and no ticket details."},
     {"name": "v2: auth and profile", "description": "Register, sign in and out, your profile and password."},
     {"name": "v2: tickets", "description": "Create, list, search, change, assign and delete tickets; comments and "
                                           "each ticket's history. Requesters see only their own tickets."},

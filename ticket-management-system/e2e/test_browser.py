@@ -75,10 +75,10 @@ def test_phone_width_has_no_sideways_scrolling(page):
         assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth"), route
 
 
-@pytest.mark.parametrize("route", ["/login", "/register", *SCREENS])
+@pytest.mark.parametrize("route", ["/", "/login", "/register", *SCREENS])
 def test_no_accessibility_problems(page, base_url, route):
     """axe-core's WCAG rules, every impact level (minor included), on every screen."""
-    if route not in ("/login", "/register"):
+    if route not in ("/", "/login", "/register"):
         sign_in(page, "admin")
         route = route.format(id=first_ticket(base_url))
     page.goto(f"/app/#{route}")

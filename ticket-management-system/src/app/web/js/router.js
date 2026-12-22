@@ -37,10 +37,12 @@ export async function render() {
   const [path = "/", queryText = ""] = window.location.hash.slice(1).split("?");
   const token = ++current;
   const match = routes.map((r) => ({ r, m: r.regex.exec(path || "/") })).find((x) => x.m);
-  if (!match) return navigate(session.token ? "#/dashboard" : "#/login");
+  if (!match) return navigate(session.token ? "#/dashboard" : "#/");
   const { r, m } = match;
   if (r.auth && !session.token) return navigate(`#/login?next=${encodeURIComponent("#" + path + (queryText ? `?${queryText}` : ""))}`);
-  if (!r.auth && session.token && (path === "/login" || path === "/register")) return navigate("#/dashboard");
+  // Signed in: the start page is the dashboard ("#/home" still shows the landing page).
+  if (!r.auth && session.token && ["", "/", "/login", "/register"].includes(path)) return navigate("#/dashboard");
+  document.body.dataset.page = path === "" || path === "/" || path === "/home" ? "home" : path.split("/")[1];
   document.title = `${r.title || "Ticket Management"} · Ticket Management System`;
   window.dispatchEvent(new CustomEvent("route-changed", { detail: path }));
   if (r.role && !session.hasRole(r.role)) {
