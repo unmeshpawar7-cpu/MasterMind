@@ -96,3 +96,19 @@ renderNav();
 start();
 // A reload keeps the session from sign-in; bring its name and role up to date.
 if (session.token) refreshUser().catch(() => {});
+
+// Mount only after login. A role, account or token change discards the old chat.
+let disposeChat;
+let chatOwner;
+async function syncChat() {
+  const owner = session.token && JSON.stringify([session.user?.user_id, session.user?.role, session.token]);
+  if (owner === chatOwner) return;
+  chatOwner = owner;
+  disposeChat?.();
+  if (owner) {
+    const { mount } = await import("./mastermind.js");
+    if (chatOwner === owner) disposeChat = mount();
+  }
+}
+window.addEventListener("session-changed", syncChat);
+syncChat();

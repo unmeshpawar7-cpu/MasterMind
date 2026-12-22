@@ -296,3 +296,9 @@ a screen reader's experience).
 - Monitoring of `/health` (liveness) and `/health/ready` (database) and alerts on pipeline runs that are `failed`,
   `blocked` or flagged as stuck (`stale_runs` in `GET /api/v2/pipeline/summary`); database
   backups.
+
+## MasterMind AI
+
+Open the floating ticket mascot on any signed-in browser page. See the
+[local Ollama setup and chat guide](docs/mastermind-ai.md) for model settings,
+supported actions, permission checks, troubleshooting and verification.

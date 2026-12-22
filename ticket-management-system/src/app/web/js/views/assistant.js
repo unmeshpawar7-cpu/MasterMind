@@ -23,7 +23,7 @@ function answerCard(result) {
     ]));
 }
 
-function askCard() {
+export function askCard(localOnly = false) {
   const button = h("button", { class: "primary", type: "submit" }, "Ask");
   const question = h("textarea", { name: "question", maxlength: "1000", rows: "3", placeholder: EXAMPLES[0] });
   const output = h("div", { class: "assistant-output" });
@@ -42,7 +42,7 @@ function askCard() {
     if (showProblems(form, { question: text.length < 3 ? "Type a question of at least 3 characters." : null })) return;
     output.replaceChildren();
     try {
-      const result = await submitting(button, () => api("/assistant/ask", { ...V1, method: "POST", body: { question: text } }));
+      const result = await submitting(button, () => api("/assistant/ask", { ...V1, query: localOnly ? { local_only: true } : {}, method: "POST", body: { question: text } }));
       output.replaceChildren(answerCard(result));
     } catch (error) {
       showFormError(form, error);
@@ -57,11 +57,11 @@ function number(name, value, extra = {}) {
   return h("input", { name, type: "number", inputmode: "decimal", value, required: true, ...extra });
 }
 
-function riskCard() {
+export function riskCard(estimate = null) {
   const button = h("button", { class: "primary", type: "submit" }, "Score the risk");
   const output = h("div", { class: "assistant-output" });
   const form = h("form", { class: "form form-grid", novalidate: true },
-    field("Estimated hours", number("estimate_hours", "8", { min: "0", step: "0.5" })),
+    field("Estimated hours", number("estimate_hours", estimate ?? "8", { min: "0", step: "0.5" })),
     field("Attachments", number("attachments", "1", { min: "1", step: "1" })),
     field("Marked urgent", select("is_urgent", [["0", "No"], ["1", "Yes"]], "0")),
     field("Customer's past SLA misses", number("customer_past_breaches", "0", { min: "0", step: "1" })),

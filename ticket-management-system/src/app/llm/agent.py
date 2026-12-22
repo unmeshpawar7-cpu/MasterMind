@@ -79,6 +79,8 @@ class OfflineAgentLLM(OfflineLLM):
             reply = super().complete(system, user, temperature, max_tokens)
             return Reply(reply.text, self.name, reply.input_tokens, reply.output_tokens)
         question = user.split("\n", 1)[0].removeprefix("Question: ")
+        # Match the handbook's "Escalate to engineering" even for "before escalating".
+        question = re.sub(r"\bescalating\b", "escalate", question, flags=re.I)
         results = re.findall(r"^Tool result: (.+)$", user, flags=re.M)
         data = self._answer(json.loads(results[-1]), question) if results else self._pick_tool(question)
         text = json.dumps(data)

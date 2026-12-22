@@ -9,11 +9,18 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from app.api.errors import AppError, responses
+from app.api.mastermind import router as chat_router
+from app.api.services.chat import handbook
+from app.llm.agent import OfflineAgentLLM
+from app.llm.assistant import Tracer
+from app.llm.gateway import Gateway
+from app.llm.tools import Toolbox
 from app.api.security import require_role
 from app.llm.assistant import REFUSED, Assistant, QuestionRefused
 from app.llm.gateway import BudgetExceeded
 
 router = APIRouter(prefix="/api/v1/assistant", tags=["assistant"])
+router.include_router(chat_router)
 _build_lock = threading.Lock()
 
 
@@ -36,20 +43,27 @@ class AskOut(BaseModel):
     outcome: str = Field(description="answered, or gave_up when the step limit was reached")
 
 
-def assistant_for(request: Request) -> Assistant:
+def assistant_for(request: Request, local_only: bool = False) -> Assistant:
     """One assistant per app (its gateway keeps the cache and the day's spend), built on first use."""
     app = request.app
     with _build_lock:
+        if local_only:
+            if getattr(app.state, "local_assistant", None) is None:
+                models = {name: OfflineAgentLLM("local-" + name) for name in ("small", "strong")}
+                gateway = Gateway(models, {name: (0, 0) for name in models}, daily_budget=1)
+                app.state.local_assistant = Assistant(Toolbox(app.state.store, handbook()), gateway, Tracer.from_env())
+            return app.state.local_assistant
         if getattr(app.state, "assistant", None) is None:
             app.state.assistant = Assistant.from_env(app.state.store)
     return app.state.assistant
 
 
 @router.post("/ask", response_model=AskOut, responses=responses(400, 401, 403, 422, 429))
-def ask(body: AskIn, request: Request, user: dict = Depends(require_role("viewer"))) -> dict:
+def ask(body: AskIn, request: Request, user: dict = Depends(require_role("viewer")),
+        local_only: bool = False) -> dict:
     """Ask about tickets or the support handbook. Personal data is removed first; tricks are refused."""
     try:
-        return assistant_for(request).ask(body.question, user["username"])
+        return assistant_for(request, local_only).ask(body.question, user["username"])
     except QuestionRefused:
         raise AppError(400, REFUSED, code="question_refused") from None
     except BudgetExceeded:

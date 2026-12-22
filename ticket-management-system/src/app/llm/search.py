@@ -40,9 +40,9 @@ class VectorIndex:
     for example Ollama's nomic-embed-text.
     """
 
-    def __init__(self, chunks: list[Chunk]):
+    def __init__(self, chunks: list[Chunk], *, local_only: bool = False):
         self.ids = [c.id for c in chunks]
-        self.provider = os.environ.get("EMBED_PROVIDER", "local")
+        self.provider = "local" if local_only else os.environ.get("EMBED_PROVIDER", "local")
         texts = [c.text for c in chunks]
         if self.provider == "openai":
             from openai import OpenAI
@@ -102,9 +102,9 @@ def rerank(query: str, chunks: list[Chunk]) -> list[Chunk]:
 class Retriever:
     """Keyword + vector search, fused, then reranked (given)."""
 
-    def __init__(self, chunks: list[Chunk]):
+    def __init__(self, chunks: list[Chunk], *, local_only: bool = False):
         self.by_id = {c.id: c for c in chunks}
-        self.keyword, self.vector = KeywordIndex(chunks), VectorIndex(chunks)
+        self.keyword, self.vector = KeywordIndex(chunks), VectorIndex(chunks, local_only=local_only)
 
     def search(self, query: str, k: int = 3, pool: int = 8) -> list[Chunk]:
         fused = hybrid(self.keyword.search(query, pool), self.vector.search(query, pool), k=pool)

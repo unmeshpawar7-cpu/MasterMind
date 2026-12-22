@@ -201,6 +201,16 @@ worklogs = Table(
 Index("ix_worklogs_ticket_ref", worklogs.c.ticket_ref)
 
 
+assistant_actions = Table(
+    "assistant_actions", metadata,
+    Column("actor_id", Integer, primary_key=True),
+    Column("request_id", String(36), primary_key=True),
+    Column("operation", String(20), nullable=False),
+    Column("ticket_id", String(32), nullable=False),
+    Column("confirmed_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
+)
+
+
 def show_sql(dialect_name: str = "sqlite") -> str:
     """The CREATE TABLE statements this schema means, for one database dialect."""
     if dialect_name == "postgresql":
