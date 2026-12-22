@@ -1,0 +1,9 @@
+ticket_id,customer,estimate_hours,opened_on,status
+T-101,Asha,2,2026-12-10,new
+T-102,Ravi,0.5,2026-12-09,resolved
+T-103,Meera,4,2026-12-11,in_progress
+T-104,Kabir,1.5,2026-12-12,New
+T-105,Asha,3,2026-12-12,new
+T-106,Ravi,two,2026-12-13,new
+T-107,Meera,1,2026-12-13,waiting
+T-108,Kabir,2,,new

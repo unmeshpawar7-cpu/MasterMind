@@ -1,0 +1,32 @@
+{
+  "admin": {
+    "role": "admin",
+    "full_name": "Ada Admin",
+    "email": "admin@example.com",
+    "password_hash": "pbkdf2_sha256$200000$fd2e0f06785ff33c6d71baab815ce230$52b065bc6b0be615853192e4e9c05edfc3d5b3853a95cdca6ab99073f1dca830"
+  },
+  "cleo": {
+    "role": "clerk",
+    "full_name": "Cleo Clerk",
+    "email": "cleo@example.com",
+    "password_hash": "pbkdf2_sha256$200000$a9b8c7d6e5f40312a9b8c7d6e5f40312$5fd24c2dc0758d6c5cfa96c91a6358a6c11ecdece40d10fabf6dcb48459a8222"
+  },
+  "sam": {
+    "role": "clerk",
+    "full_name": "Sam Support",
+    "email": "sam@example.com",
+    "password_hash": "pbkdf2_sha256$200000$bfbf89b7b00ec0642a8cc65fb7d8418f$df8a00a47208b0dd1ba93cc4c8af0e7a1b7b1b3f4447d12456d66fdf9a64d9af"
+  },
+  "vera": {
+    "role": "viewer",
+    "full_name": "Vera Viewer",
+    "email": "vera@example.com",
+    "password_hash": "pbkdf2_sha256$200000$5f1c0d2e9a7b4c3d8e6f0a1b2c3d4e5f$b7160c383fe8676824cdf5f985c44508d7fd16f7210038367caa732828943aab"
+  },
+  "uma": {
+    "role": "user",
+    "full_name": "Uma User",
+    "email": "uma@example.com",
+    "password_hash": "pbkdf2_sha256$200000$5c682c67226cba113ef674d28f066b8b$345124a1658a3b1d6743b76932c9834e9cd0880b5443f0a1b87f9f0aff5998af"
+  }
+}

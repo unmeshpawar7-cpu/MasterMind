@@ -1,0 +1,8 @@
+{"question": "How fast must we respond to an urgent ticket?", "doc": "sd-02-sla", "must": ["1 hour"]}
+{"question": "When should a ticket be marked urgent?", "doc": "sd-03-triage", "must": ["cannot work"]}
+{"question": "What do I need before escalating to engineering?", "doc": "sd-04-escalation", "must": ["steps to reproduce"]}
+{"question": "What happens when a ticket breaches its deadline?", "doc": "sd-02-sla", "must": ["team lead"]}
+{"question": "Who gets a reopened ticket?", "doc": "sd-05-closing", "must": ["same agent"]}
+{"question": "Does a breach-risk flag change the SLA?", "doc": "sd-06-model", "must": ["not"]}
+{"question": "How often should we update a customer on an escalated ticket?", "doc": "sd-04-escalation", "must": ["once a working day"]}
+{"question": "When can I close a ticket if the customer does not reply?", "doc": "sd-05-closing", "must": ["five working days"]}

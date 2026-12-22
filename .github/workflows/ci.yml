@@ -1,0 +1,112 @@
+# Runs on every push to TEST1 or main and on pull requests: lint, the full test suite on
+# SQLite and PostgreSQL 18, browser tests in Chromium and Firefox, and the course checkers
+# on a freshly built database.
+name: CI
+
+on:
+  push:
+    branches: [main, TEST1]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: ticket-management-system
+
+env:
+  JWT_SECRET: ci-only-secret-not-used-anywhere-else-0123456789abcdef
+  PYTHONUTF8: "1"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Ruff (errors, unused code, None comparisons)
+        run: uvx ruff check --select F,E711,E712,E9 --output-format github src tests e2e checkpoint.py check_assistant.py
+
+  tests:
+    name: tests (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgresql]
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: tickets_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: ${{ matrix.database == 'postgresql' && 'postgresql://postgres@localhost:5432/tickets_test' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run pytest -q
+
+  browser:
+    name: browser (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    env:
+      E2E_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --group e2e
+      - run: uv run --group e2e playwright install --with-deps ${{ matrix.browser }}
+      - name: Every screen, roles, filters, phone width and an axe accessibility scan
+        run: uv run --group e2e pytest e2e -q
+
+  course-checkers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Build a fresh database and the Module 12 landing file
+        run: |
+          mkdir -p db data/landing
+          cp data/kit/tickets_api.csv data/landing/
+          uv run alembic upgrade head
+          uv run python -m app.load
+          uv run python -m app.seed
+      - name: Run every course checker (unmodified) and require a full score
+        run: |
+          failed=0
+          for checker in check_*.py; do
+            # check_gate1 grades a student's branch name and uncommitted work: a local check, not a CI one.
+            [ "$checker" = check_gate1.py ] && continue
+            if output=$(uv run python "$checker" 2>&1); then code=0; else code=$?; fi
+            score=$(printf '%s\n' "$output" | grep -oE '[0-9]+ of [0-9]+ checks passed' | tail -1)
+            read -r got _ total _ <<< "${score:-0 of 0}"
+            if [ "$code" -ne 0 ] || [ "$got" != "$total" ]; then
+              echo "::error::$checker failed (exit $code, ${score:-no score})"; printf '%s\n' "$output"; failed=1
+            else
+              echo "$checker: $score"
+            fi
+          done
+          exit $failed
+      - name: Module 21 checkpoint (8 scenarios against a live server)
+        run: uv run python checkpoint.py
