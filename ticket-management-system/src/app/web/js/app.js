@@ -76,6 +76,49 @@ function renderNav(path = window.location.hash.slice(1).split("?")[0]) {
   toggle.setAttribute("aria-expanded", "false");
 }
 
+// Day and night: the switch flips the theme. Each account remembers its own theme on this browser; "last" covers the sign-in page.
+const themeKey = () => (session.user ? `tms.theme.${session.user.user_id}` : null);
+const themeSwitch = document.getElementById("theme-switch");
+const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
+
+function applyTheme(theme, animate = false) {
+  const root = document.documentElement;
+  if (animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    root.classList.add("theme-changing");
+    setTimeout(() => root.classList.remove("theme-changing"), 400);
+  }
+  root.dataset.theme = theme;
+  const dark = theme === "dark";
+  themeSwitch.setAttribute("aria-checked", String(dark));
+  themeSwitch.title = dark ? "Switch to day mode" : "Switch to night mode";
+}
+
+function savedTheme() {
+  try { return (themeKey() && localStorage.getItem(themeKey())) || localStorage.getItem("tms.theme.last"); } catch { return null; }
+}
+
+function themeForSession() {
+  return savedTheme() || (prefersDark.matches ? "dark" : "light");
+}
+
+applyTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+themeSwitch.addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  try {
+    if (themeKey()) localStorage.setItem(themeKey(), next);
+    localStorage.setItem("tms.theme.last", next);
+  } catch { /* storage blocked: the choice lasts until the page closes */ }
+  applyTheme(next, true);
+});
+prefersDark.addEventListener("change", (event) => {
+  if (!savedTheme()) applyTheme(event.matches ? "dark" : "light", true);
+});
+// Signing in as someone else switches to that person's theme.
+window.addEventListener("session-changed", () => {
+  const theme = themeForSession();
+  if (theme !== document.documentElement.dataset.theme) applyTheme(theme);
+});
+
 toggle.addEventListener("click", () => {
   const open = nav.classList.toggle("open");
   toggle.setAttribute("aria-expanded", String(open));
@@ -95,4 +138,6 @@ document.querySelector(".skip-link").addEventListener("click", (event) => {
 renderNav();
 start();
 // A reload keeps the session from sign-in; bring its name and role up to date.
-if (session.token) refreshUser().catch(() => {});
+// The dashboard reads the user with its own data (one call fewer); every other page checks the name and role here.
+const onDashboard = ["", "/", "/dashboard"].includes(window.location.hash.slice(1).split("?")[0]);
+if (session.token && !onDashboard) refreshUser().catch(() => {});

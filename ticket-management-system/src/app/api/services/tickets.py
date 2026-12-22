@@ -4,12 +4,12 @@ Each public method that writes opens ONE transaction, so a change and its activi
 together or not at all (Modules 12 and 15).
 """
 import logging
-from datetime import date
+from datetime import date, datetime, timezone
 
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import IntegrityError
 
-from app.api import permissions
+from app.api import permissions, sla, ticket_facts
 from app.api.errors import AppError, forbidden, not_found
 from app.api.repositories import activity as activity_repo
 from app.api.repositories import categories as categories_repo
@@ -36,10 +36,18 @@ class TicketService:
         with self.engine.connect() as conn:
             return self._visible_ticket(conn, user, ticket_id)
 
-    def search(self, user: dict, query: TicketQuery) -> tuple[list[dict], int]:
+    def search(self, user: dict, query: TicketQuery, history_filters: dict[str, str] | None = None
+               ) -> tuple[list[dict], int]:
+        """A page of tickets. history_filters (sla, backlog_on, ...: see app.api.ticket_facts) are decided from each
+        ticket's history, the same way the dashboard counts them."""
         if not permissions.sees_everything(user):
             query.reporter_id = user["user_id"]   # a requester's list holds only their own tickets
         with self.engine.connect() as conn:
+            if history_filters:
+                ctx = ticket_facts.Context(user["user_id"], has_role(user, "clerk"), datetime.now(timezone.utc),
+                                           sla.load_targets(conn))
+                facts = ticket_facts.fetch(conn, tickets_repo.simple_conditions(query))
+                query.ids = [f.ticket_id for f in facts if ticket_facts.matches(f, history_filters, ctx)]
             return tickets_repo.search(conn, query)
 
     def comments(self, user: dict, ticket_id: str) -> list[dict]:

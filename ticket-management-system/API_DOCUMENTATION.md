@@ -117,12 +117,21 @@ curl -s -X POST http://127.0.0.1:8000/api/v2/auth/login \
 | Parameter | Meaning |
 | --- | --- |
 | `q` | Search ticket ID, title, description and customer name (case-insensitive; `%` and `_` are literal) |
-| `status` | `new` (shown as Open), `in_progress`, `pending`, `resolved`, `closed` |
-| `open_only` | `true`: only `new`, `in_progress` and `pending` |
-| `priority` | `low`, `medium`, `high`, `critical` |
-| `category_id` | a category's ID |
+| `status` | `new` (shown as Open), `in_progress`, `pending`, `resolved`, `closed`, or several separated by commas |
+| `open_only` | `true`: only unresolved tickets (`new`, `in_progress` and `pending`) |
+| `priority` | `low`, `medium`, `high`, `critical`, or several separated by commas: `high,critical` |
+| `category_id` | a category's ID, or `none` (uncategorised) |
 | `assignee` | `me`, `none` (unassigned) or a user ID |
 | `mine` | `true`: only tickets I reported |
+| `customer_id` | a customer's ID |
+| `created_from`, `created_to` | created on these days or between them (server's local dates, inclusive) |
+| `opened_from`, `opened_to` | `opened_on` on these days or between them |
+| `sla` | `breached`, `at_risk` (under 20% of the target left) or `on_track`; unresolved tickets only |
+| `waiting_on_me` | `true`: agents, assigned to me, new or in progress, and I did not write the last comment; others, my pending tickets |
+| `resolved_from`, `resolved_to` | first moved to resolved or closed in the app on these days (and resolved or closed now) |
+| `backlog_on` | unresolved at the end of that day (`YYYY-MM-DD`) |
+| `first_response` | `under_1h`, `1_4h`, `4_24h`, `over_24h` or `none`: time to the first comment by anyone but the reporter |
+| `resolved_in_app` | `true`: resolved or closed in the app at least once; `false`: never (imported already done) |
 | `sort` | `updated_at` (default), `created_at`, `opened_on`, `priority`, `status`, `ticket_id`, `title` |
 | `order` | `desc` (default) or `asc` |
 | `limit`, `offset` | paging, default 20 and 0 |
@@ -137,7 +146,7 @@ curl -s -X POST http://127.0.0.1:8000/api/v2/auth/login \
 | `category_id` | anyone | an active category |
 | `customer` | support agents | 1–100 characters; default the reporter's full name |
 | `estimate_hours` | support agents | 0–99,999; default 0 |
-| `opened_on` | support agents | date; default today |
+| `opened_on` | support agents | date, today or earlier (422 for a future date); default today |
 | `status` | support agents | default `new` |
 | `assignee_id` | support agents | an active support agent or admin |
 
@@ -206,10 +215,32 @@ Usernames listed in `config/users.json` are reserved for those bootstrap account
 
 | Method and path | Role | Answer |
 | --- | --- | --- |
-| `GET /dashboard` | user | `scope` (`all` for viewers and up, `mine` for requesters), `filters`, `counts` (`total`, `open`, `high_priority_open`, `assigned_to_me`, `unassigned_open`), `by_status`, `by_priority`, `recent_activity` (10), `tickets` (each ticket the activity names, as it is now: `title`, `status`, `priority`, `assignee`; a deleted ticket is absent). Optional `?status=` and `?priority=` narrow every figure to tickets that have them now; other values give 422 |
+| `GET /dashboard` | user | Counts, KPIs with trends, SLA, my work, charts and recent activity (below) |
+| `GET /dashboard/analytics` | user | Created vs resolved, backlog trend, workload, first response, top customers, categories, ages, resolution times |
+| `GET /sla-targets` | user | `{"critical": 4, "high": 8, "medium": 24, "low": 72}`: hours to resolve per priority |
+| `PUT /sla-targets` | admin | body with only the priorities to change, each 0.1–8,760 hours (rounded to one decimal); 200 all targets; 400 empty body; 422 out of range |
 | `GET /admin/overview` | admin | `users` (`by_role`, `active`, `inactive`), `workload` (open tickets per active agent), `by_category` |
 | `GET /activity` | admin | `ActivityPage`, newest first; filters `ticket_id`, `actor_id`, `action`, `limit` (default 25), `offset` |
-| `GET /dashboard/analytics` | user | `scope`; `weeks` (8 × `week_start`, `created`, `resolved`); `backlog_age` (open tickets by days since `opened_on`); `by_category`; `resolution` (`resolved_tickets`, `average_hours`, `median_hours`); `filters`. Same optional `?status=` and `?priority=` filters. Requesters: own tickets only |
+
+**Dashboard parameters** (both dashboard calls take the same ones):
+- `range`: `today`, `7d`, `30d`, `90d`, `all` (the API's default; the web page defaults to `30d`) or `custom` with `from` and
+  `to` (`YYYY-MM-DD`, at most 731 days, ending today at the latest). 422 otherwise.
+- `status`, `priority`, `category_id`, `assignee`, `customer_id`: as in the ticket list.
+
+**Every number comes with its list.** Each figure is `{"value": 12, "query": {...}}`: `GET /tickets` with that query
+lists exactly those 12 tickets. `query` is `null` (and `value` 0) when the filters rule the figure out.
+
+`/dashboard` returns `scope` (`all`, or `mine` for requesters), `filters`, `period` (`from`, `to`, `days`, `previous_from`,
+`previous_to`, `unit`: `day` up to 31 days, else `week`), `generated_at`, `me`, `counts` and `by_status` / `by_priority`
+(plain numbers, as before), `kpis` (each with `previous`, `previous_query` for the period just before, `better`: `up`,
+`down` or `null`, and `spark`: the last 7 days), `status_chart`, `priority_chart`, `sla` (`targets`, `at_risk_share`,
+`states`), `my_work` (`role`, `items`; not narrowed by the filters or range), `options` (categories, assignees,
+customers for the filter lists), `recent_activity` (10, in the range) and `tickets`.
+
+`/dashboard/analytics` returns `period`, `flow` (per day or week: `created`, `resolved`), `backlog_trend` (unresolved at
+the end of each day; weekly past 92 days), `workload`, `first_response` (`buckets`, `responded`, `median_seconds`),
+`top_customers` (5), `backlog_age`, `by_category`, `resolution` (as before, plus `done_query`, `imported_query`,
+`timed_query`) and the earlier `weeks` (8 × `week_start`, `created`, `resolved`). Requesters: own tickets only.
 
 Pipeline changes appear in `/activity` and a ticket's history with `actor: null` and the actions `imported`,
 `updated` or `status_changed`.

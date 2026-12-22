@@ -239,6 +239,17 @@ class TicketPage(BaseModel):
 
 
 Title = Annotated[str, Field(min_length=3, max_length=200)]
+
+
+def not_in_future(value: date | None) -> date | None:
+    """A ticket cannot have been opened after today (the server's date)."""
+    if value is not None and value > date.today():
+        raise ValueError(f"cannot be in the future (today is {date.today().isoformat()})")
+    return value
+
+
+OpenedOn = Annotated[date | None, AfterValidator(not_in_future),
+                     Field(description="The day the issue was reported; today or earlier")]
 Description = Annotated[str, Field(max_length=10_000)]
 
 
@@ -253,7 +264,7 @@ class TicketCreate(RequestModel):
     # Support agents only:
     customer: str | None = Field(None, min_length=1, max_length=100)
     estimate_hours: float | None = Field(None, ge=0, le=99_999)
-    opened_on: date | None = None
+    opened_on: OpenedOn = None
     status: Status | None = None
     assignee_id: int | None = None
 
@@ -269,7 +280,7 @@ class TicketPatch(PatchModel):
     category_id: int | None = None
     customer: str | None = Field(None, min_length=1, max_length=100)
     estimate_hours: float | None = Field(None, ge=0, le=99_999)
-    opened_on: date | None = None
+    opened_on: OpenedOn = None
     status: Status | None = None
     assignee_id: int | None = None
     notes: str | None = Field(None, max_length=10_000)
@@ -337,9 +348,95 @@ class DashboardCounts(BaseModel):
     unassigned_open: int
 
 
+ListQuery = Annotated[dict[str, str] | None, Field(
+    description="GET /tickets parameters that list exactly the tickets counted; null when the filters contradict")]
+
+
 class DashboardFilters(BaseModel):
+    """The filters the figures were counted with (from and to: the days the range covers)."""
+    range: str = "all"
+    from_: date | None = Field(None, alias="from")
+    to: date | None = None
     status: str | None = None
     priority: str | None = None
+    category_id: str | None = None
+    assignee: str | None = None
+    customer_id: str | None = None
+
+
+class Segment(BaseModel):
+    """A number on the dashboard and the ticket list behind it."""
+    value: int
+    query: ListQuery
+
+
+class KeyedSegment(Segment):
+    key: str
+
+
+class DaySegment(Segment):
+    day: date
+
+
+class KpiOut(KeyedSegment):
+    better: Literal["up", "down"] | None = Field(description="Which direction of change is good news, if either")
+    previous: int | None = Field(description="The same figure for the previous period (null for all time)")
+    previous_query: ListQuery
+    spark: list[DaySegment] = Field(description="Tickets created on each of the last 7 days of the range")
+
+
+class PeriodOut(BaseModel):
+    range: str
+    from_: date = Field(alias="from")
+    to: date
+    days: int
+    previous_from: date | None
+    previous_to: date | None
+    unit: Literal["day", "week"] = Field(description="How the time charts group the period")
+
+
+class SlaOut(BaseModel):
+    targets: dict[str, float] = Field(description="Hours to resolve, per priority")
+    at_risk_share: float = Field(description="At risk: less than this share of the target left")
+    states: list[KeyedSegment] = Field(description="breached, at_risk and on_track: unresolved tickets in the range")
+
+
+class MyWorkOut(BaseModel):
+    role: Literal["agent", "reporter"]
+    items: list[KeyedSegment] = Field(description="Your queue now, whatever the dashboard filters")
+
+
+class OptionOut(BaseModel):
+    id: int
+    name: str
+
+
+class OptionsOut(BaseModel):
+    categories: list[OptionOut]
+    assignees: list[OptionOut]
+    customers: list[OptionOut]
+
+
+class MeOut(BaseModel):
+    user_id: int
+    username: str
+    full_name: str
+    email: str | None
+    role: Role
+
+
+# Stored with one decimal (0.1 h = 6 minutes), so a smaller value would round to 0: refuse it, round the rest.
+TargetHours = Annotated[float | None, Field(ge=0.1, le=8760, description="Hours, at least 0.1; rounded to one decimal"),
+                        AfterValidator(lambda v: None if v is None else round(v, 1))]
+
+
+class SlaTargetsIn(PatchModel):
+    """Hours to resolve a ticket of each priority; send only the ones to change."""
+    model_config = ConfigDict(json_schema_extra={"examples": [{"critical": 4, "high": 8, "medium": 24, "low": 72}]})
+    critical: TargetHours = None
+    high: TargetHours = None
+    medium: TargetHours = None
+    low: TargetHours = None
 
 
 class RecentTicket(BaseModel):
@@ -364,6 +461,15 @@ class DashboardOut(BaseModel):
     by_priority: dict[str, int]
     recent_activity: list[ActivityOut]
     tickets: dict[str, RecentTicket]
+    period: PeriodOut
+    generated_at: UtcDateTime
+    me: MeOut
+    kpis: list[KpiOut]
+    status_chart: list[KeyedSegment]
+    priority_chart: list[KeyedSegment]
+    sla: SlaOut
+    my_work: MyWorkOut
+    options: OptionsOut
 
 
 class UsersOverview(BaseModel):

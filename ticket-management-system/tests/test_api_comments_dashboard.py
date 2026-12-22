@@ -48,7 +48,7 @@ def test_dashboard_filters_narrow_every_figure(client, as_user, engine):
                                    tickets.c.assignee_id)).all()
     picked = [r for r in rows if r.priority == "high"]
     data = client.get("/api/v2/dashboard", headers=as_user("cleo"), params={"priority": "high"}).json()
-    assert data["filters"] == {"status": None, "priority": "high"}
+    assert (data["filters"]["status"], data["filters"]["priority"], data["filters"]["range"]) == (None, "high", "all")
     assert data["counts"]["total"] == len(picked) and set(data["by_priority"].values()) <= {0, len(picked)}
     assert data["by_status"] == {s: sum(r.status == s for r in picked)
                                  for s in ("new", "in_progress", "pending", "resolved", "closed")}

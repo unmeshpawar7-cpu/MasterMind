@@ -1,33 +1,67 @@
-"""Dashboards and the activity monitor."""
-from fastapi import APIRouter, Query
+"""Dashboards, SLA targets and the activity monitor."""
+from datetime import date
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import Activity, Admin, Dashboards, SignedIn
-from app.api.errors import responses
+from app.api.errors import AppError, responses
+from app.api.services.dashboard import DashboardFilters
 from app.api.v2.pipeline_schemas import AnalyticsOut
-from app.api.v2.schemas import (ActivityOut, ActivityPage, AdminOverviewOut, DashboardOut, Priority, RecentTicket,
-                                Status, next_offset)
+from app.api.v2.routers.tickets import PRIORITY_LIST, STATUS_LIST
+from app.api.v2.schemas import (ActivityOut, ActivityPage, AdminOverviewOut, DashboardOut, RecentTicket, SlaTargetsIn,
+                                next_offset)
 
 router = APIRouter(tags=["v2: dashboards and activity"])
 
 
-@router.get("/dashboard", response_model=DashboardOut, responses=responses(401))
-def dashboard(user: SignedIn, dashboards: Dashboards, status: Status | None = None,
-              priority: Priority | None = None) -> dict:
-    """Ticket counts and recent activity: all tickets for viewers and up, own tickets for requesters.
-    status and priority narrow every figure to the tickets that have them now; tickets holds each ticket the
-    activity names, as it is now (a deleted ticket is absent)."""
-    summary = dashboards.summary(user, status, priority)
+def dashboard_filters(
+        range_: Literal["all", "today", "7d", "30d", "90d", "custom"] = Query(
+            "all", alias="range", description="Tickets created in this period: all time (default), today, the last "
+                                              "7, 30 or 90 days including today, or custom (from and to)"),
+        from_: date | None = Query(None, alias="from", description="First day of a custom range"),
+        to: date | None = Query(None, description="Last day of a custom range (today at the latest)"),
+        status: str | None = Query(None, pattern=STATUS_LIST),
+        priority: str | None = Query(None, pattern=PRIORITY_LIST),
+        category_id: str | None = Query(None, pattern=r"^(none|\d+)$"),
+        assignee: str | None = Query(None, pattern=r"^(me|none|\d+)$"),
+        customer_id: int | None = None) -> DashboardFilters:
+    return DashboardFilters(range_, from_, to, status, priority, category_id, assignee, customer_id)
+
+
+Filters = Annotated[DashboardFilters, Depends(dashboard_filters)]
+
+
+@router.get("/dashboard", response_model=DashboardOut, responses=responses(401, 422))
+def dashboard(user: SignedIn, dashboards: Dashboards, filters: Filters) -> dict:
+    """Counts with trends and sparklines, SLA states, your work and recent activity: all tickets for viewers and up,
+    own tickets for requesters. Every number carries the ticket-list query that shows exactly what it counts."""
+    summary = dashboards.summary(user, filters)
     summary["recent_activity"] = [ActivityOut.from_row(r) for r in summary["recent_activity"]]
     summary["tickets"] = {tid: RecentTicket.from_row(r) for tid, r in summary["tickets"].items()}
     return summary
 
 
-@router.get("/dashboard/analytics", response_model=AnalyticsOut, responses=responses(401))
-def analytics(user: SignedIn, dashboards: Dashboards, status: Status | None = None,
-              priority: Priority | None = None) -> dict:
-    """Tickets created and resolved per week, open backlog by age, tickets per category and time to resolve.
-    Same scope and filters as the dashboard: all tickets for viewers and up, own tickets for requesters."""
-    return dashboards.analytics(user, status=status, priority=priority)
+@router.get("/dashboard/analytics", response_model=AnalyticsOut, responses=responses(401, 422))
+def analytics(user: SignedIn, dashboards: Dashboards, filters: Filters) -> dict:
+    """Created vs resolved, backlog trend, workload, first response, top customers, categories, ages and time to
+    resolve, for the same scope and filters as the dashboard."""
+    return dashboards.analytics(user, filters)
+
+
+@router.get("/sla-targets", response_model=dict[str, float], responses=responses(401))
+def sla_targets(user: SignedIn, dashboards: Dashboards) -> dict[str, float]:
+    """Hours to resolve a ticket of each priority."""
+    return dashboards.sla_targets()
+
+
+@router.put("/sla-targets", response_model=dict[str, float], responses=responses(400, 401, 403))
+def set_sla_targets(body: SlaTargetsIn, admin: Admin, dashboards: Dashboards) -> dict[str, float]:
+    """Change some SLA targets (admins). Send only the priorities to change."""
+    changes = body.changes()
+    if not changes:
+        raise AppError(400, "Send at least one target")
+    return dashboards.set_sla_targets(changes)
 
 
 @router.get("/admin/overview", response_model=AdminOverviewOut, responses=responses(401, 403))

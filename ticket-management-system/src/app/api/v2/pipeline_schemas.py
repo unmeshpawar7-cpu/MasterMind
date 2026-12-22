@@ -4,7 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.v2.schemas import RequestModel, UtcDateTime
+from app.api.v2.schemas import (DashboardFilters, DaySegment, KeyedSegment, ListQuery, PeriodOut, RequestModel, Segment,
+                                UtcDateTime)
 
 RunStatus = Literal["running", "succeeded", "failed", "blocked", "skipped"]
 RejectionKind = Literal["duplicate", "contract", "business_rule"]
@@ -109,22 +110,62 @@ class WeekCount(BaseModel):
 class LabelCount(BaseModel):
     label: str
     value: int
+    query: ListQuery = None
 
 
 class ResolutionTimes(BaseModel):
+    """resolved_tickets and the times count tickets first resolved or closed in the app (their history says when).
+    done_tickets counts every ticket resolved or closed now; done_without_history are those that arrived already
+    resolved (course data or the pipeline), so they have no resolution time."""
     resolved_tickets: int
     average_hours: float | None
     median_hours: float | None
+    average_seconds: int | None = None
+    median_seconds: int | None = None
+    done_tickets: int = 0
+    done_without_history: int = 0
+    done_query: ListQuery = None
+    imported_query: ListQuery = None
+    timed_query: ListQuery = None
 
 
-class AnalyticsFilters(BaseModel):
-    status: str | None = None
-    priority: str | None = None
+class FlowPoint(BaseModel):
+    """Tickets created, and tickets resolved in the app, in one day or week of the period."""
+    start: date
+    end: date
+    created: Segment
+    resolved: Segment
+
+
+class WorkloadOut(Segment):
+    assignee_id: int | None
+    name: str
+
+
+class CustomerOut(Segment):
+    customer_id: int
+    name: str
+
+
+class LabelledSegment(KeyedSegment):
+    label: str
+
+
+class FirstResponseOut(BaseModel):
+    buckets: list[LabelledSegment] = Field(description="Time from creation to the first comment by anyone but the reporter")
+    responded: int
+    median_seconds: int | None
 
 
 class AnalyticsOut(BaseModel):
     scope: Literal["all", "mine"]
-    filters: AnalyticsFilters
+    filters: DashboardFilters
+    period: PeriodOut
+    flow: list[FlowPoint]
+    backlog_trend: list[DaySegment] = Field(description="Unresolved tickets at the end of each day (or week)")
+    workload: list[WorkloadOut] = Field(description="Unresolved tickets in the range per assignee")
+    first_response: FirstResponseOut
+    top_customers: list[CustomerOut]
     weeks: list[WeekCount]
     backlog_age: list[LabelCount]
     by_category: list[LabelCount]

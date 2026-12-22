@@ -16,21 +16,22 @@ def kpi_value(page, label: str) -> int:
 def test_dashboard_figures_and_filters_match_the_api(page, base_url):
     sign_in(page, "admin")
     expect(page.get_by_text("Hello, Ada Admin")).to_be_visible()
-    everything = api_get(base_url, "admin", "/api/v2/dashboard")
+    everything = api_get(base_url, "admin", "/api/v2/dashboard?range=30d")      # the page's default period
     assert kpi_value(page, "Total tickets") == everything["counts"]["total"]
     assert kpi_value(page, "In progress") == everything["by_status"]["in_progress"]
 
+    total = page.get_by_label("Ticket counts").locator(".kpi").first.locator(".kpi-value")
     page.get_by_label("Status", exact=True).select_option("resolved")
-    resolved = api_get(base_url, "admin", "/api/v2/dashboard?status=resolved")
-    expect(page.locator(".kpi").first.locator(".kpi-value")).to_have_text(f"{resolved['counts']['total']:,}")
+    resolved = api_get(base_url, "admin", "/api/v2/dashboard?range=30d&status=resolved")
+    expect(total).to_have_text(f"{resolved['counts']['total']:,}")
     page.get_by_label("Priority", exact=True).select_option("high")
-    both = api_get(base_url, "admin", "/api/v2/dashboard?status=resolved&priority=high")
-    expect(page.locator(".kpi").first.locator(".kpi-value")).to_have_text(f"{both['counts']['total']:,}")
+    both = api_get(base_url, "admin", "/api/v2/dashboard?range=30d&status=resolved&priority=high")
+    expect(total).to_have_text(f"{both['counts']['total']:,}")
 
 
 def test_a_requester_sees_only_their_own_work(page, base_url):
     sign_in(page, "uma")
-    mine = api_get(base_url, "uma", "/api/v2/dashboard")
+    mine = api_get(base_url, "uma", "/api/v2/dashboard?range=30d")
     assert mine["scope"] == "mine" and kpi_value(page, "My tickets") == mine["counts"]["total"]
     nav = page.locator("nav")
     for hidden in ("Users", "Pipeline", "Assistant"):

@@ -332,30 +332,49 @@ leaves an accurate run record. The one exception is the load's own result, which
 
 ## 9. Dashboard calculations
 
-All figures are computed from the database on each request (`api/services/dashboard.py`). Requesters get their own
-tickets (`reporter_id = me`); viewers and up get every ticket. The optional `status` and `priority` filters
-(`ticket_filters`) are added to every query, so each figure, chart and the recent activity cover only the tickets
-whose current status and priority match.
+The dashboard makes two calls, `GET /dashboard` and `GET /dashboard/analytics` (`api/services/dashboard.py`), in
+parallel, and repeats them every minute while the page is shown (`web/js/views/dashboard.js`).
 
-| Figure | Calculation |
+**One vocabulary for numbers and lists** (`api/ticket_facts.py`):
+- The ticket list's parameters (section 3 of API_DOCUMENTATION.md) describe every dashboard number.
+- `fetch()` reads each visible ticket once with what its history says: latest and first move into resolved or closed,
+  first comment by someone other than the reporter, last comment's author.
+- `matches(fact, query)` decides every parameter. The dashboard counts with it, and the list uses it for the
+  history-based parameters (`sla`, `waiting_on_me`, `resolved_*`, `backlog_on`, `first_response`, `resolved_in_app`);
+  the others become SQL (`repositories/tickets.simple_conditions`). So a number and its list agree by construction.
+- `merge(filters, extra)` combines the page's filters with a widget's own condition (statuses intersect, date ranges
+  overlap); a contradiction gives value 0 and no link (`query: null`).
+- `Counter` keeps the facts that pass the filters, and of those the ones created in the range.
+
+**Period**: the range picks tickets by created day (server's local time zone). Arrows compare with the same number of
+days just before; sparklines show the last 7 days; "all" has no earlier period, and its charts cover at most 731 days.
+Requesters see their own tickets (`reporter_id = me`); viewers and up see every ticket.
+
+**SLA** (`api/sla.py`, table `sla_targets`, editable on the Admin page): the clock runs from `created_at` while a ticket
+is unresolved, pending included. Breached once the target has passed; at risk when under 20% is left; on track
+otherwise. Resolved and closed tickets have no state.
+
+| Figure | What it counts |
 | --- | --- |
-| Total | `COUNT(*)` grouped by status, summed |
-| Open / In progress / Pending / Resolved / Closed | `GROUP BY status` (`tickets_repo.count_by`) |
-| High priority, still open | priority in (high, critical) and status in (new, in_progress, pending) |
-| Assigned to me | open and `assignee_id = me` |
-| Waiting for an agent | open and `assignee_id IS NULL` |
-| By priority | `GROUP BY priority` |
-| Recent activity | latest 10 `ticket_activity` rows (requesters: on their tickets), with each named ticket's current title, status, priority and assignee (`tickets_repo.by_ids`) |
-| Created per week | `tickets.created_at` in each of the last 8 Monday-based (UTC) weeks; only rows inside that window are read |
-| Resolved per week | the first `status_changed` to resolved or closed per ticket, by week |
-| Average / median time to resolve | from `created_at` to that first resolution, over tickets resolved in the app |
-| Open tickets by age | open tickets counted per `opened_on` date (`GROUP BY`), then bucketed by days: future, 0–2, 3–7, 8–30, over 30 |
-| Tickets by category | `GROUP BY` category, with uncategorised tickets counted separately |
+| Total, Open, In progress, Pending, Resolved, Closed | tickets created in the range, by current status ("Open" is `new`; "unresolved" is new, in progress or pending) |
+| High priority, unresolved | priority high or critical, unresolved |
+| Assigned to me / Waiting for an agent | unresolved, assigned to me (agents) / to nobody (others) |
+| SLA breached / at risk / on track | unresolved tickets in the range, by SLA state |
+| My work | assigned to me unresolved (requesters: my unresolved requests), overdue (breached), waiting on me; ignores the filters and range |
+| Created vs resolved | per day (ranges up to 31 days) or week: created then; first resolved or closed in the app then (filters only) |
+| Backlog trend | unresolved at the end of each day (weekly past 92 days): created by then, not resolved or closed by then |
+| Workload by assignee | unresolved tickets in the range per assignee |
+| First response time | time from creation to the first comment by anyone but the reporter, in buckets; median of those answered |
+| Top 5 customers, Tickets by category | tickets in the range per customer / category |
+| Unresolved tickets by age | days since `opened_on`: 0–2, 3–7, 8–30, over 30, plus "Opened date in the future" only when any exist |
+| Resolved or closed; average and median time to resolve | as before: every resolved or closed ticket; times only for tickets resolved in the app |
+| Recent activity | the latest 10 history rows in the range, with each ticket as it is now |
 | Admin: users by role, workload, categories | `users_repo.count_by_role`, open tickets per agent, `categories_repo.tickets_by_category` |
 | Pipeline: totals and rejections by rule | `SUM` over `pipeline_runs`, `GROUP BY kind, rule` over `pipeline_rejections` (`etl/store.summary`) |
 
-Course tickets get `created_at` when they are loaded, so the weekly chart counts them in the load week. Time to
-resolve therefore only covers tickets resolved through the app (their history holds the status change).
+Course tickets get `created_at` when they are loaded, and arrive already resolved or closed where they are, so they
+have no resolution time. `uv run python -m app.seed --history` tops the database up to about 200 tickets over the last 90 days with
+assignments, replies and resolutions (`app/sample_history.py`, once per database) so every chart has data.
 
 ## 10. Validation and error handling
 

@@ -5,7 +5,7 @@ import { canEdit } from "../permissions.js";
 import { navigate } from "../router.js";
 import {
   PRIORITY_LABELS, STATUS_LABELS, clearErrors, errorState, field, formValues, h, loading, select, showFormError,
-  showProblems, submitting, toast,
+  showProblems, submitting, toast, todayIso,
 } from "../ui.js";
 
 const NUMBER_FIELDS = ["category_id", "assignee_id"];
@@ -34,7 +34,8 @@ function buildForm(ticket, categories, agents) {
           field("Customer", h("input", { name: "customer", value: value("customer"), maxlength: "100" }),
             { hint: ticket ? null : "Leave empty to use your own name" }),
           field("Estimate (hours)", h("input", { name: "estimate_hours", type: "number", min: "0", step: "0.5", value: value("estimate_hours") })),
-          field("Opened on", h("input", { name: "opened_on", type: "date", value: value("opened_on") })),
+          field("Opened on", h("input", { name: "opened_on", type: "date", value: value("opened_on"), max: todayIso() }),
+            { hint: "Today or earlier" }),
           ticket ? field("Internal notes", h("textarea", { name: "notes", maxlength: "10000", text: value("notes") }), { wide: true }) : null)));
   }
   return h("form", { class: "form", novalidate: true }, h("div", { class: "form-grid" }, fields));
@@ -67,9 +68,12 @@ function payload(form, ticket) {
   return changes;
 }
 
-function validate(form) {
+function validate(form, ticket) {
   const values = formValues(form);
   const problems = { title: values.title.length >= 3 ? null : "Use at least 3 characters." };
+  // Only a date being set now is checked, so an old ticket with a bad date can still be edited.
+  const changedDate = values.opened_on && (!ticket || values.opened_on !== ticket.opened_on);
+  if (changedDate && values.opened_on > todayIso()) problems.opened_on = "The opened date cannot be in the future.";
   if ("estimate_hours" in values && values.estimate_hours !== "" && !(Number(values.estimate_hours) >= 0)) {
     problems.estimate_hours = "Use 0 or more hours.";
   }
@@ -108,7 +112,7 @@ export async function ticketFormView(ctx) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     clearErrors(form);
-    if (!validate(form)) return;
+    if (!validate(form, ticket)) return;
     const body = payload(form, ticket);
     if (editing && !Object.keys(body).length) {
       toast("Nothing changed");

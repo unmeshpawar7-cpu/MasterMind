@@ -1,5 +1,6 @@
 """Tickets, read with their customer, category, reporter and assignee joined in."""
 from dataclasses import dataclass
+from datetime import date, timedelta
 
 from sqlalchemy import case, delete, func, insert, or_, select, union, update
 from sqlalchemy.engine import Connection
@@ -37,6 +38,13 @@ class TicketQuery:
     unassigned: bool = False
     reporter_id: int | None = None
     open_only: bool = False
+    customer_id: int | None = None
+    category_none: bool = False                 # category_id=none: tickets without a category
+    created_from: date | None = None            # local dates, inclusive (see app.api.ticket_facts)
+    created_to: date | None = None
+    opened_from: date | None = None
+    opened_to: date | None = None
+    ids: list[str] | None = None                # only these tickets (what the history-based filters left)
     sort: str = "updated_at"
     order: str = "desc"
     limit: int = 20
@@ -67,25 +75,47 @@ def get(conn: Connection, ticket_id: str) -> dict | None:
     return dict(row) if row else None
 
 
-def search(conn: Connection, f: TicketQuery) -> tuple[list[dict], int]:
-    query = _select()
+def simple_conditions(f: TicketQuery) -> list:
+    """The list filters SQL can decide on its own (the rest need the ticket's history: app.api.ticket_facts)."""
+    from app.api.ticket_facts import day_start   # local import: ticket_facts imports this module's tables
+
+    where = []
     if f.q:
-        query = query.where(or_(contains(tickets.c.ticket_id, f.q), contains(tickets.c.title, f.q),
-                                contains(tickets.c.description, f.q), contains(customers.c.name, f.q)))
-    if f.status:
-        query = query.where(tickets.c.status == f.status)
+        where.append(or_(contains(tickets.c.ticket_id, f.q), contains(tickets.c.title, f.q),
+                         contains(tickets.c.description, f.q), contains(customers.c.name, f.q)))
+    if f.status:     # one status, or several separated by commas
+        where.append(tickets.c.status.in_(f.status.split(",")))
     if f.open_only:
-        query = query.where(tickets.c.status.in_(OPEN_STATUSES))
-    if f.priority:
-        query = query.where(tickets.c.priority == f.priority)
-    if f.category_id is not None:
-        query = query.where(tickets.c.category_id == f.category_id)
+        where.append(tickets.c.status.in_(OPEN_STATUSES))
+    if f.priority:   # one priority, or several separated by commas ("high,critical")
+        where.append(tickets.c.priority.in_(f.priority.split(",")))
+    if f.category_none:
+        where.append(tickets.c.category_id.is_(None))
+    elif f.category_id is not None:
+        where.append(tickets.c.category_id == f.category_id)
     if f.unassigned:
-        query = query.where(tickets.c.assignee_id.is_(None))
+        where.append(tickets.c.assignee_id.is_(None))
     elif f.assignee_id is not None:
-        query = query.where(tickets.c.assignee_id == f.assignee_id)
+        where.append(tickets.c.assignee_id == f.assignee_id)
     if f.reporter_id is not None:
-        query = query.where(tickets.c.reporter_id == f.reporter_id)
+        where.append(tickets.c.reporter_id == f.reporter_id)
+    if f.customer_id is not None:
+        where.append(tickets.c.customer_id == f.customer_id)
+    if f.created_from:
+        where.append(tickets.c.created_at >= day_start(f.created_from))
+    if f.created_to:
+        where.append(tickets.c.created_at < day_start(f.created_to + timedelta(days=1)))
+    if f.opened_from:
+        where.append(tickets.c.opened_on >= f.opened_from)
+    if f.opened_to:
+        where.append(tickets.c.opened_on <= f.opened_to)
+    if f.ids is not None:
+        where.append(tickets.c.ticket_id.in_(f.ids))
+    return where
+
+
+def search(conn: Connection, f: TicketQuery) -> tuple[list[dict], int]:
+    query = _select().where(*simple_conditions(f))
     key = SORTS[f.sort]
     query = query.order_by(key.desc() if f.order == "desc" else key.asc(), tickets.c.ticket_id)
     return page(conn, query, f.limit, f.offset)

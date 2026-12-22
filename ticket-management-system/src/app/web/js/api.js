@@ -86,11 +86,15 @@ let refreshing = null;
 export function refreshUser() {
   refreshing ??= (async () => {
     const token = session.token;
-    const me = await api("/auth/me");
-    const known = session.user;
-    const changed = !known || ["user_id", "username", "full_name", "email", "role"].some((key) => known[key] !== me[key]);
-    if (token && session.token === token && changed) session.save(null, me);
-    return me;
+    return rememberUser(await api("/auth/me"), token);
   })().finally(() => { refreshing = null; });
   return refreshing;
+}
+
+// Keep the signed-in user as the server described them (by /auth/me, or the dashboard's "me"), if it changed.
+export function rememberUser(me, token = session.token) {
+  const known = session.user;
+  const changed = !known || ["user_id", "username", "full_name", "email", "role"].some((key) => me[key] !== undefined && known[key] !== me[key]);
+  if (token && session.token === token && changed) session.save(null, { ...known, ...me });
+  return me;
 }

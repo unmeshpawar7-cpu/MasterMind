@@ -1,8 +1,8 @@
-// The admin dashboard: people, workload, categories and the activity monitor.
+// The admin dashboard: people, workload, SLA targets, categories and the activity monitor.
 import { api } from "../api.js";
 import { forgetLookups } from "../lookups.js";
 import {
-  ROLE_LABELS, clear, clearErrors, emptyState, errorState, field, formValues, h, loading, meterList, pager,
+  PRIORITY_LABELS, ROLE_LABELS, clear, clearErrors, emptyState, errorState, field, formValues, h, loading, meterList, pager,
   select, showFormError, showProblems, submitting, toast,
 } from "../ui.js";
 import { activityList } from "./dashboard.js";
@@ -10,6 +10,40 @@ import { activityList } from "./dashboard.js";
 const ACTIONS = [["", "Any action"], ["created", "Created"], ["updated", "Updated"], ["status_changed", "Status changed"],
   ["priority_changed", "Priority changed"], ["assigned", "Assigned"], ["unassigned", "Unassigned"],
   ["commented", "Commented"], ["deleted", "Deleted"]];
+
+// Hours to resolve a ticket of each priority; the dashboard's SLA counts use them from the next refresh.
+function slaTargetsCard(targets) {
+  const save = h("button", { class: "primary", type: "submit" }, "Save targets");
+  const order = ["critical", "high", "medium", "low"];
+  const form = h("form", { class: "form-grid sla-form", novalidate: true },
+    order.map((p) => field(`${PRIORITY_LABELS[p]} (hours)`, h("input", { name: p, type: "number", min: "0.1", max: "8760", step: "0.1",
+      value: String(targets[p]), required: true, inputmode: "decimal" }))),
+    h("div", { class: "actions wide" }, save));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearErrors(form);
+    const values = formValues(form);
+    const problems = Object.fromEntries(order.map((p) => {
+      const hours = Number(values[p]);
+      return [p, values[p] === "" || !Number.isFinite(hours) ? "Enter a number of hours."
+        : hours < 0.1 || hours > 8760 ? "Use from 0.1 to 8760 hours (a year)." : null];
+    }));
+    if (showProblems(form, problems)) return;
+    const changes = Object.fromEntries(order.filter((p) => Number(values[p]) !== Number(targets[p])).map((p) => [p, Number(values[p])]));
+    if (!Object.keys(changes).length) { toast("The targets are unchanged."); return; }
+    try {
+      Object.assign(targets, await submitting(save, () => api("/sla-targets", { method: "PUT", body: changes })));
+      toast("SLA targets saved");
+    } catch (error) {
+      showFormError(form, error);
+    }
+  });
+  return h("section", { class: "card", id: "sla-targets", "aria-labelledby": "sla-targets-title" },
+    h("h2", { id: "sla-targets-title" }, "SLA targets"),
+    h("p", { class: "muted small" }, "Hours from creation to resolution for each priority. A ticket is at risk when under 20% of its "
+      + "time is left, and breached once the time is up."),
+    form);
+}
 
 function categoriesCard(categories, reload) {
   const add = h("button", { class: "primary", type: "submit" }, "Add");
@@ -97,8 +131,10 @@ export async function adminView(ctx) {
   view.append(loading());
   let overview;
   let categories;
+  let targets;
   try {
-    [overview, categories] = await Promise.all([api("/admin/overview"), api("/categories", { query: { include_inactive: true } })]);
+    [overview, categories, targets] = await Promise.all([api("/admin/overview"), api("/categories", { query: { include_inactive: true } }),
+      api("/sla-targets")]);
   } catch (error) {
     if (ctx.isCurrent()) view.replaceChildren(errorState(error));
     return;
@@ -116,7 +152,7 @@ export async function adminView(ctx) {
       tile("Deactivated users", users.inactive, "#/admin/users?is_active=false"),
       ...Object.entries(ROLE_LABELS).map(([role, label]) => tile(`${label}s`, users.by_role[role] || 0, `#/admin/users?role=${role}`))),
     h("div", { class: "grid grid-2" },
-      h("section", { class: "card" }, h("h2", {}, "Open tickets per agent"),
+      h("section", { class: "card" }, h("h2", {}, "Unresolved tickets per agent"),
         overview.workload.length
           ? meterList(overview.workload.map((w) => ({ label: w.full_name, value: w.open_assigned })))
           : emptyState("No active support agents.")),
@@ -124,6 +160,12 @@ export async function adminView(ctx) {
         overview.by_category.length
           ? meterList(overview.by_category.map((c) => ({ label: c.category, value: c.n })))
           : emptyState("No tickets yet."))),
+    slaTargetsCard(targets),
     categoriesCard(categories, reload),
     activityCard(ctx.isCurrent));
+  if (ctx.query.get("section") === "sla") {     // from the dashboard's "Edit targets" link
+    const card = view.querySelector("#sla-targets");
+    card.scrollIntoView({ block: "start" });
+    card.querySelector("input").focus({ preventScroll: true });
+  }
 }

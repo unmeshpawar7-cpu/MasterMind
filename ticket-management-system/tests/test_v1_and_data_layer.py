@@ -63,7 +63,8 @@ def test_course_repository_still_works_on_the_new_schema(engine):
 
 def test_seed_is_safe_to_run_again(engine):
     again = seed(engine)
-    assert again == {"accounts_created": [], "categories_added": 0, "tickets_filled": 0, "comments_added": 0}
+    assert again == {"accounts_created": [], "categories_added": 0, "tickets_filled": 0, "comments_added": 0,
+                     "dates_fixed": []}
 
 
 def test_load_refuses_to_wipe_app_data_unless_forced(engine):

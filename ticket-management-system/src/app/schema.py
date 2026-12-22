@@ -102,6 +102,18 @@ Index("ix_tickets_reporter_id", tickets.c.reporter_id)
 Index("ix_tickets_priority", tickets.c.priority)
 Index("ix_tickets_category_id", tickets.c.category_id)
 
+# Service-level targets: the hours a ticket of each priority may take to be resolved. A missing row means the
+# default in app.api.sla. Admins change them on the Admin page.
+sla_targets = Table(
+    "sla_targets",
+    metadata,
+    Column("priority", String(10), primary_key=True),
+    Column("target_hours", Numeric(6, 1, asdecimal=False), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()),
+    CheckConstraint(f"priority IN ({_in(PRIORITIES)})", name="priority_allowed"),
+    CheckConstraint("target_hours > 0 AND target_hours <= 8760", name="target_hours_range"),
+)
+
 # The conversation on a ticket. Comments go with their ticket when it is deleted.
 ticket_comments = Table(
     "ticket_comments",

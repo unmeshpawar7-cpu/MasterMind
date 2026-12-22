@@ -99,9 +99,11 @@ only the database's accounts sign in, so a renamed training account does not com
 ## Database setup
 
 ```bash
-uv run alembic upgrade head          # create or update the schema (6 migrations)
+uv run alembic upgrade head          # create or update the schema (8 migrations; the last adds SLA targets)
 uv run python -m app.load            # load the 30 reference tickets (a reset; --force once the app holds its own data)
 uv run python -m app.seed            # accounts, categories and demo ticket details (safe to rerun)
+uv run python -m app.seed --fix-dates # only move future opened dates to the day each ticket was recorded
+uv run python -m app.seed --history  # optional demo data: tops up to ~200 tickets over the last 90 days (adds, never deletes)
 ```
 
 For PostgreSQL, create an empty database, set `DATABASE_URL` in `.env`, and run the same three commands.
@@ -138,7 +140,7 @@ New requester accounts can be registered from the sign-in page. To add a bootstr
 ## Running the tests
 
 ```bash
-uv run pytest                        # 211 tests: course safety net, API, security, pipeline, UI wiring, model, assistant
+uv run pytest                        # 259 tests: course safety net, API, security, pipeline, UI wiring, model, assistant
 ```
 
 To run the same suite on PostgreSQL, point it at an **empty, disposable** database; it is wiped for every test:
@@ -154,7 +156,7 @@ accessibility scan of all 12 screens (no findings at any level is the pass mark)
 
 ```bash
 uv run --group e2e playwright install chromium firefox    # once
-uv run --group e2e pytest e2e                             # 26 tests; E2E_BROWSER=firefox for Firefox
+uv run --group e2e pytest e2e                             # 63 tests; E2E_BROWSER=firefox for Firefox
 ```
 
 GitHub Actions runs all of this on every push to TEST1 or main ([.github/workflows/ci.yml](../.github/workflows/ci.yml)):

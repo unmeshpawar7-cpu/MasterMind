@@ -3,19 +3,25 @@
 Usage (from the repository root, after: uv run alembic upgrade head  and  uv run python -m app.load):
     uv run python -m app.seed             accounts, categories and demo details
     uv run python -m app.seed --no-demo   accounts and categories only
+    uv run python -m app.seed --fix-dates only correct opened dates that lie in the future (step 4)
+    uv run python -m app.seed --history   add ~200 tickets of sample history over 90 days (app.sample_history)
 
 1. Copies every bootstrap account from config/users.json into the users table.
 2. Adds the default categories.
 3. DEMO DATA: gives the imported course tickets (which arrive without titles) a title, description,
    priority, category and, for tickets in progress, an assignee, plus a few comments. Only tickets that
    still have no title are touched, so real edits are never overwritten.
+4. Opened dates in the future (the course data file holds dates up to January 2027) become the day the
+   ticket was recorded, never later than today, with an entry in the ticket's history.
 """
 import sys
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.engine import Connection, Engine
 
 from app.api import security
+from app.api.security import as_utc
 from app.api.repositories import activity as activity_repo
 from app.api.repositories import categories as categories_repo
 from app.api.repositories import comments as comments_repo
@@ -120,24 +126,54 @@ def seed_demo_tickets(conn: Connection) -> tuple[int, int]:
     return len(untitled), comments_added
 
 
+def fix_future_opened_dates(conn: Connection, today: date | None = None) -> list[tuple[str, date, date]]:
+    """Move opened dates after today to the day the ticket was recorded (at most today); (id, old, new) each."""
+    today = today or date.today()
+    fixed = []
+    for ticket_id, opened_on, created_at in conn.execute(
+            select(tickets.c.ticket_id, tickets.c.opened_on, tickets.c.created_at)
+            .where(tickets.c.opened_on > today).order_by(tickets.c.ticket_id)).all():
+        new = min(as_utc(created_at).date(), today)
+        tickets_repo.update_ticket(conn, ticket_id, {"opened_on": new})
+        activity_repo.record(conn, ticket_id, None, "seeded", field="opened_on", old_value=opened_on.isoformat(),
+                             new_value=new.isoformat())
+        fixed.append((ticket_id, opened_on, new))
+    return fixed
+
+
 def seed(engine: Engine | None = None, demo: bool = True) -> dict:
     engine = engine or get_engine()
     accounts = seed_accounts(engine)
     with engine.begin() as conn:                 # one transaction for categories and demo data
         added = seed_categories(conn)
         filled, comments_added = seed_demo_tickets(conn) if demo else (0, 0)
+        dates_fixed = fix_future_opened_dates(conn)
     return {"accounts_created": accounts, "categories_added": added, "tickets_filled": filled,
-            "comments_added": comments_added}
+            "comments_added": comments_added, "dates_fixed": dates_fixed}
 
 
 def main(argv: list[str]) -> int:
-    if argv not in ([], ["--no-demo"]):
-        print("usage: uv run python -m app.seed [--no-demo]")
+    if argv not in ([], ["--no-demo"], ["--fix-dates"], ["--history"]):
+        print("usage: uv run python -m app.seed [--no-demo | --fix-dates | --history]")
         return 2
+    if argv == ["--history"]:
+        from app.sample_history import add_sample_history
+        with get_engine().begin() as conn:
+            added = add_sample_history(conn)
+        print(f"sample tickets added: {added}" + ("" if added else " (already there)"))
+        return 0
+    if argv == ["--fix-dates"]:
+        with get_engine().begin() as conn:
+            fixed = fix_future_opened_dates(conn)
+        for ticket_id, old, new in fixed:
+            print(f"{ticket_id}: opened on {old} -> {new}")
+        print(f"opened dates corrected: {len(fixed)}")
+        return 0
     result = seed(demo=not argv)
     print(f"accounts created: {', '.join(result['accounts_created']) or 'none (all present)'}")
     print(f"categories added: {result['categories_added']}")
     print(f"demo tickets filled in: {result['tickets_filled']}; demo comments added: {result['comments_added']}")
+    print(f"future opened dates corrected: {len(result['dates_fixed'])}")
     return 0
 
 
