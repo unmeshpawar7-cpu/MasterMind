@@ -123,6 +123,7 @@ ticket-management-system/
 │   │   └── runner.py                            Stage order, checkpoints, retries, resume, the command line
 │   ├── api/
 │   │   ├── main.py                              App factory: wiring only (state, routers, middleware, errors, UI)
+│   │   ├── portal.py                            The public support portal at / and /help: server HTML, no JavaScript
 │   │   ├── errors.py                            AppError, the one error shape, exception handlers
 │   │   ├── middleware.py                        Request ID, request logging, security headers, CSP, HSTS in prod, body-size limit (413)
 │   │   ├── security.py                          Passwords, tokens, current user, role ladder (Module 15)
@@ -141,7 +142,7 @@ ticket-management-system/
 │   │       └── routers/                         auth, users, tickets, categories, dashboard, pipeline
 │   └── web/                                     The browser UI (additional functionality)
 │       ├── index.html, favicon.svg              Single page shell
-│       ├── css/styles.css                       Responsive styles, one light theme
+│       ├── css/styles.css, css/portal.css       The web app's responsive styles; the support portal's teal-and-green styles
 │       └── js/
 │           ├── app.js, router.js                Start-up, navigation, hash routes with role guards
 │           ├── api.js, lookups.js               API client and session; cached categories and agents

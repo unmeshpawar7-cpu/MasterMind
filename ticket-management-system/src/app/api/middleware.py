@@ -78,11 +78,12 @@ def register_middleware(app: FastAPI) -> None:
         if production:   # behind HTTPS in production: browsers must never fall back to plain HTTP
             response.headers.setdefault("Strict-Transport-Security", HSTS)
         path = request.url.path
-        if path == "/" or path.startswith("/app"):
+        portal = path in ("/", "/help")
+        if portal or path.startswith("/app"):
             response.headers["Content-Security-Policy"] = UI_CSP
         if path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
-        elif path.startswith("/app"):
+        elif portal or path.startswith("/app"):
             # The UI's modules must come from one release: ask the browser to revalidate each file (a cheap
             # 304 when unchanged), so it never pairs a new page with old cached scripts after an update.
             response.headers.setdefault("Cache-Control", "no-cache")

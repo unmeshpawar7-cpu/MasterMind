@@ -7,9 +7,10 @@ from app.api.main import WEB_DIR
 IMPORT = re.compile(r'^import .* from "(\.[^"]+)";', re.MULTILINE)
 
 
-def test_root_redirects_to_the_ui(client):
+def test_root_serves_the_support_portal_and_links_into_the_ui(client):
     r = client.get("/", follow_redirects=False)
-    assert r.status_code == 307 and r.headers["location"] == "/app/"
+    assert r.status_code == 200 and "<script" not in r.text.lower() and 'href="/app/#/login"' in r.text
+    assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
 
 
 def test_ui_page_and_policy(client):

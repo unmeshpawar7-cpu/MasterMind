@@ -31,8 +31,10 @@ A support ticket triage and management system, built by following Modules 3 to 2
 
 ## Features
 
-- A public landing page at `/app/`: live ticket totals, service categories, how a ticket moves, the SLA
-  targets, roles and an FAQ, plus a Track your ticket box. Signed-in users go straight to their dashboard.
+- A public support portal at `/` (TICKET, in teal and green), built as plain HTML and CSS on the server with no
+  JavaScript: a help search, Create New Ticket, four services that preset the ticket form's category, Quick
+  Access and an "Online Support" status that shows whether the database answered. `/help` is the Help & Support
+  page: searchable FAQs, how to contact the team and the live resolution targets. Its links open the web app.
 - Registration, sign-in and sign-out (sign-out revokes the token on the server), password change, profile.
 - Four roles: **Requester** (`user`), **Viewer**, **Support agent** (`clerk`) and **Admin**. Requesters only
   ever see their own tickets.
@@ -88,7 +90,7 @@ uv run python -c "import secrets; print(secrets.token_hex(32))"    # paste the r
 | `TOKEN_MINUTES` | 30 | How long a token lasts |
 | `ALLOW_REGISTRATION` | true (false when `APP_ENV=prod`) | Set to false to allow only admin-created accounts |
 | `API_DOCS` | true (false when `APP_ENV=prod`) | Serve the Swagger and ReDoc pages and the OpenAPI document |
-| `PUBLIC_STATS` | true (false when `APP_ENV=prod`) | Show live ticket totals on the landing page to visitors who are not signed in |
+| `PUBLIC_STATS` | true (false when `APP_ENV=prod`) | Include live ticket totals in the public overview (`GET /api/v2/public/overview`) for visitors who are not signed in |
 | `MAX_BODY_BYTES` | 1048576 | Larger request bodies are refused with `413 payload_too_large` |
 | `PIPELINE_STALE_MINUTES` | 60 | A run still `running` after this long is flagged on the Pipeline page as probably stopped |
 | `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_SECONDS` | 5, 900 | Failed logins per username before a 429 |
@@ -121,7 +123,8 @@ uv run uvicorn app.api.main:app --reload
 
 | Address | What |
 | --- | --- |
-| <http://127.0.0.1:8000/> | The web UI: the landing page, or your dashboard once signed in |
+| <http://127.0.0.1:8000/> | The support portal (no JavaScript); <http://127.0.0.1:8000/help> is Help & Support |
+| <http://127.0.0.1:8000/app/> | The web app: sign in, dashboard, tickets, admin |
 | <http://127.0.0.1:8000/docs> | Interactive API documentation (Authorize with a username and password) |
 | <http://127.0.0.1:8000/health> | Liveness check (the process answers) |
 | <http://127.0.0.1:8000/health/ready> | Readiness check (the database answers); 503 when it does not |

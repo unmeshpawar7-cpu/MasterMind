@@ -19,7 +19,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
@@ -31,6 +31,7 @@ from app.api.assistant import router as assistant_router
 from app.api.services.auth import bootstrap_login_allowed, only_training_accounts
 from app.api.errors import CODES, ErrorBody, ErrorDetail, register_error_handlers  # noqa: F401 (re-exported)
 from app.api.middleware import register_middleware
+from app.api.portal import router as portal_router
 from app.api.repositories import users as users_repo
 from app.api.repository import SqlRepository
 from app.api.scoring import router as scoring_router
@@ -101,9 +102,7 @@ def create_app(store: Store | SqlRepository | None = None, engine: Engine | None
     if WEB_DIR.is_dir():
         app.mount("/app", StaticFiles(directory=WEB_DIR, html=True), name="web")
 
-        @app.get("/", include_in_schema=False)
-        def home() -> RedirectResponse:
-            return RedirectResponse(url="/app/")
+        app.include_router(portal_router)  # the public support portal at / and /help: server HTML, no JavaScript
 
     observability.instrument(app)          # Module 28: request IDs, JSON logs, /metrics, traces
     return app
