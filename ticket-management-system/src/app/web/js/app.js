@@ -1,0 +1,114 @@
+// Start the app: navigation, routes and session events.
+import { api, displayName, refreshUser, session } from "./api.js";
+import { navigate, route, start } from "./router.js";
+import { ROLE_LABELS, clear, h, toast } from "./ui.js";
+import { adminView } from "./views/admin.js";
+import { assistantView } from "./views/assistant.js";
+import { loginView, registerView } from "./views/auth.js";
+import { dashboardView } from "./views/dashboard.js";
+import { pipelineRunView, pipelineView } from "./views/pipeline.js";
+import { profileView } from "./views/profile.js";
+import { ticketDetailView } from "./views/ticket-detail.js";
+import { ticketFormView } from "./views/ticket-form.js";
+import { ticketsView } from "./views/tickets.js";
+import { usersView } from "./views/users.js";
+
+route("/login", loginView, { auth: false, title: "Sign in" });
+route("/register", registerView, { auth: false, title: "Create an account" });
+route("/dashboard", dashboardView, { title: "Dashboard" });
+route("/tickets", ticketsView, { title: "Tickets" });
+route("/tickets/new", ticketFormView, { title: "New ticket" });
+route("/tickets/:id", ticketDetailView, { title: "Ticket" });
+route("/tickets/:id/edit", ticketFormView, { title: "Edit ticket" });
+route("/assistant", assistantView, { role: "viewer", title: "Assistant" });
+route("/profile", profileView, { title: "Profile" });
+route("/admin", adminView, { role: "admin", title: "Admin dashboard" });
+route("/admin/users", usersView, { role: "admin", title: "Users" });
+route("/admin/pipeline", pipelineView, { role: "admin", title: "Data pipeline" });
+route("/admin/pipeline/:id", pipelineRunView, { role: "admin", title: "Pipeline run" });
+
+const nav = document.getElementById("nav");
+const toggle = document.getElementById("nav-toggle");
+
+async function logout() {
+  try {
+    await api("/auth/logout", { method: "POST" });
+  } catch {
+    // The session ends locally even if the server could not be reached.
+  }
+  session.clear();
+  toast("You are signed out");
+  navigate("#/login");
+}
+
+// Up to two initials for the avatar: "Ada Admin" -> "AA".
+function initials(name) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0].toUpperCase()).join("") || "?";
+}
+
+function userChip(user) {
+  const name = displayName(user);
+  const role = ROLE_LABELS[user.role] || user.role;
+  return h("a", { href: "#/profile", class: `user-chip role-${user.role}`, title: `${name} (${role}): your profile` },
+    h("span", { class: "avatar", "aria-hidden": "true" }, initials(name)),
+    h("span", { class: "user-meta" }, h("span", { class: "user-name" }, name), h("span", { class: "user-role" }, role)));
+}
+
+function renderNav(path = window.location.hash.slice(1).split("?")[0]) {
+  const user = session.user;
+  if (!user || !session.token) {
+    clear(nav, h("a", { href: "#/login" }, "Sign in"), h("a", { href: "#/register" }, "Register"));
+  } else {
+    const links = [["/dashboard", "Dashboard"], ["/tickets", "Tickets"], ["/tickets/new", "New ticket"]];
+    if (session.hasRole("viewer")) links.push(["/assistant", "Assistant"]);
+    if (session.hasRole("admin")) links.push(["/admin", "Admin"], ["/admin/users", "Users"], ["/admin/pipeline", "Pipeline"]);
+    links.push(["/profile", "Profile"]);
+    clear(nav,
+      links.map(([href, label]) => {
+        const active = href === "/tickets" ? path === "/tickets" || /^\/tickets\/(?!new)/.test(path)
+          : href === "/admin/pipeline" ? path.startsWith(href) : path === href;
+        return h("a", { href: `#${href}`, class: active ? "active" : null, "aria-current": active ? "page" : null }, label);
+      }),
+      userChip(user),
+      h("button", { type: "button", class: "link sign-out", on: { click: logout } }, "Sign out"));
+  }
+  nav.classList.remove("open");
+  toggle.setAttribute("aria-expanded", "false");
+}
+
+toggle.addEventListener("click", () => {
+  const open = nav.classList.toggle("open");
+  toggle.setAttribute("aria-expanded", String(open));
+});
+window.addEventListener("route-changed", (event) => renderNav(event.detail));
+window.addEventListener("session-changed", () => renderNav());
+window.addEventListener("session-expired", (event) => {
+  navigate(`#/login?reason=${encodeURIComponent(event.detail || "Please sign in again.")}`);
+});
+
+// The skip link moves focus without touching the hash, which the router owns.
+document.querySelector(".skip-link").addEventListener("click", (event) => {
+  event.preventDefault();
+  document.getElementById("view").focus();
+});
+
+renderNav();
+start();
+// A reload keeps the session from sign-in; bring its name and role up to date.
+if (session.token) refreshUser().catch(() => {});
+
+// Mount only after login. A role, account or token change discards the old chat.
+let disposeChat;
+let chatOwner;
+async function syncChat() {
+  const owner = session.token && JSON.stringify([session.user?.user_id, session.user?.role, session.token]);
+  if (owner === chatOwner) return;
+  chatOwner = owner;
+  disposeChat?.();
+  if (owner) {
+    const { mount } = await import("./mastermind.js");
+    if (chatOwner === owner) disposeChat = mount();
+  }
+}
+window.addEventListener("session-changed", syncChat);
+syncChat();
