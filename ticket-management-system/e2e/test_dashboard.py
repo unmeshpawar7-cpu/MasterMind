@@ -31,6 +31,12 @@ def loaded(page) -> None:
     expect(page.locator(".skeleton")).to_have_count(0)
 
 
+def on_ticket_list(page) -> None:
+    """After a dashboard link: wait until the ticket list has replaced the dashboard (both have a Priority filter)."""
+    expect(page.get_by_role("heading", name="Tickets", exact=True)).to_be_visible()
+    expect(page.locator("[data-part=analytics]")).to_have_count(0)
+
+
 @pytest.mark.parametrize("username", ["admin", "vera", "uma"])
 @pytest.mark.parametrize("filters", ["", "status=in_progress", "priority=high,critical", "range=7d&status=resolved&priority=critical",
                                      "range=all&category_id=none", "range=today"])
@@ -87,7 +93,8 @@ def test_high_priority_card_opens_high_and_critical_unresolved_tickets(page, bas
     loaded(page)
     counts = api_get(base_url, "admin", "/api/v2/dashboard?range=30d")["counts"]
     kpi(page, "High priority, unresolved").locator(".kpi-link").click()
-    expect(page.get_by_label("Priority")).to_have_value("high,critical")
+    on_ticket_list(page)
+    expect(page.get_by_label("Priority", exact=True)).to_have_value("high,critical")
     expect(page.get_by_label("Unresolved only")).to_be_checked()
     expect(page.get_by_label("Filters from the dashboard")).to_contain_text("Created:")
     expect(page.locator(".pager")).to_contain_text(f"of {counts['high_priority_open']}")
@@ -167,7 +174,8 @@ def test_sla_and_my_work_link_to_their_lists(page, base_url):
     for label in ("Assigned to me", "Overdue", "Waiting on me"):
         expect(work.get_by_role("link", name=label)).to_be_visible()
     work.get_by_role("link", name="Assigned to me").click()
-    expect(page.get_by_label("Assignee")).to_have_value("me")
+    on_ticket_list(page)
+    expect(page.get_by_label("Assignee", exact=True)).to_have_value("me")
 
 
 def test_admins_edit_sla_targets_from_the_dashboard(page, base_url):

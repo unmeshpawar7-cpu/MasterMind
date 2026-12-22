@@ -8,14 +8,11 @@ FROM ${PYTHON_IMAGE} AS build
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 RUN pip install --no-cache-dir uv==0.11.32
 WORKDIR /app
-# 1. Dependencies first: this layer is reused until pyproject.toml or uv.lock changes
+# Dependencies only, from the lock file: this layer is reused until pyproject.toml or uv.lock changes, and the
+# image holds exactly the packages uv.lock lists. Our code is not installed as a package: the runtime stage
+# copies src/ and finds it on PYTHONPATH, so a code change rebuilds only the small layers.
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
-# 2. Then our code, linked into the same environment (only small layers change when code changes).
-#    README.md too: pyproject.toml names it, and installing the project reads it.
-COPY README.md ./
-COPY src ./src
-RUN uv sync --frozen --no-dev
 
 FROM ${PYTHON_IMAGE} AS runtime
 RUN useradd --create-home --uid 10001 app
@@ -27,7 +24,7 @@ COPY --chown=app:app alembic.ini ./
 COPY --chown=app:app migrations ./migrations
 COPY --chown=app:app config ./config
 COPY --chown=app:app data ./data
-ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
+ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONPATH=/app/src
 USER app
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
