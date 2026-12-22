@@ -19,8 +19,6 @@ def pick_champion(board: pd.DataFrame, rule_recall: float) -> str | None:
 
     Skip "always 0". Return None when no model beats the rule: then we keep the rule (Module 17's card).
     """
-    # TODO 5: keep the rows where model != "always 0" and recall >= rule_recall;
-    #   return the first one's "model" (the board is sorted best first), or None if there are none.
     good = board[(board["model"] != "always 0") & (board["recall"] >= rule_recall)]
     return None if good.empty else str(good.iloc[0]["model"])
 

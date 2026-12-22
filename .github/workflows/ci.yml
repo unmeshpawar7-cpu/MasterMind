@@ -80,7 +80,7 @@ jobs:
 
   course-checkers:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 75   # Modules 26-29 build the image and start the stacks (Docker is on the runner)
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -92,12 +92,17 @@ jobs:
           uv run alembic upgrade head
           uv run python -m app.load
           uv run python -m app.seed
+      - name: A throwaway .env for Docker Compose (Modules 26-29)
+        run: |
+          printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 32)" > .env
       - name: Run every course checker (unmodified) and require a full score
         run: |
           failed=0
           for checker in check_*.py; do
             # check_gate1 grades a student's branch name and uncommitted work: a local check, not a CI one.
             [ "$checker" = check_gate1.py ] && continue
+            # check_incident scores one person's timed solo incident and postmortem (Module 30): theirs to do.
+            [ "$checker" = check_incident.py ] && continue
             if output=$(uv run python "$checker" 2>&1); then code=0; else code=$?; fi
             score=$(printf '%s\n' "$output" | grep -oE '[0-9]+ of [0-9]+ checks passed' | tail -1)
             read -r got _ total _ <<< "${score:-0 of 0}"

@@ -20,7 +20,8 @@ erDiagram
     tickets ||..o{ worklogs : "reconciled with (ticket_ref, no FK)"
 
     customers { int customer_id PK
-                string name UK }
+                string name UK
+                string priority }
     tickets { string ticket_id PK
               int customer_id FK
               numeric estimate_hours
@@ -103,6 +104,7 @@ All names of keys and rules follow one naming convention (`pk_<table>`, `fk_<tab
 | --- | --- | --- |
 | customer_id | INTEGER | primary key |
 | name | VARCHAR(100) | NOT NULL, UNIQUE |
+| priority | VARCHAR(20) | NULL: the priority this customer's new tickets start at (Module 29's expand step; not used yet) |
 
 A customer name is stored once; tickets point at it (normalisation). New names are added inside the
 same transaction as the ticket that introduces them.
@@ -254,6 +256,8 @@ Primary keys and UNIQUE rules (`username`, `email`, `customers.name`, `categorie
 | 5 | 32459e2c7dac | add ticket management columns, five statuses, priorities, their indexes | ticket management |
 | 6 | 929260df3cf2 | add ticket_comments and ticket_activity | ticket management |
 | 7 | 2f1116692cbf | add pipeline_runs and pipeline_rejections | ticket pipeline |
+| 8 | a7d3c5e91b42 | add sla_targets with the default hours per priority | dashboard |
+| 9 | m29a0priority | add customers.priority, nullable (an expand step: backfill and NOT NULL come later) | 29 |
 
 Every change is **backward compatible** (Module 7's expand step): new columns are optional or filled by a
 server default, so Module 7's loader, Module 12's pipeline and API v1 keep working unchanged.

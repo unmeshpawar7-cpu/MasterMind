@@ -32,10 +32,6 @@ def development_rows() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 def time_cv(champion, dev: pd.DataFrame, n_splits: int = 4) -> dict:
     """Cross-validation that respects time: each fold trains on the past and tests on the next period."""
-    # TODO 1: folds = cross_val_score(clone(champion), dev[FEATURE_COLUMNS], dev[LABEL],
-    #             cv=TimeSeriesSplit(n_splits=n_splits), scoring="average_precision")
-    #   return {"folds": [round(float(f), 3) for f in folds],
-    #           "mean": round(float(folds.mean()), 3), "std": round(float(folds.std()), 3)}
     folds = cross_val_score(clone(champion), dev[FEATURE_COLUMNS], dev[LABEL],
                             cv=TimeSeriesSplit(n_splits=n_splits), scoring="average_precision")
     return {"folds": [round(float(f), 3) for f in folds],
@@ -49,9 +45,6 @@ def final_model(champion, dev: pd.DataFrame):
 
 def holdout_report(model, holdout: pd.DataFrame) -> dict:
     """The one look at the holdout: the model's scores next to the rule's."""
-    # TODO 2: rule = scores(holdout[LABEL], rule_baseline(holdout))
-    #   return {"model": evaluate(model, holdout),
-    #           "rule": {"precision": rule["precision"], "recall": rule["recall"]}}
     rule = scores(holdout[LABEL], rule_baseline(holdout))
     return {"model": evaluate(model, holdout),
             "rule": {"precision": rule["precision"], "recall": rule["recall"]}}
@@ -59,9 +52,6 @@ def holdout_report(model, holdout: pd.DataFrame) -> dict:
 
 def calibration_table(y: pd.Series, proba: np.ndarray) -> pd.DataFrame:
     """Do scores mean chances? For each score band: rows, the average score, and the real share of 1s."""
-    # TODO 3: band = pd.cut(proba, BINS, include_lowest=True)
-    #   table = pd.DataFrame({"score": proba, "actual": y.to_numpy()}).groupby(band, observed=False)
-    #   return table.agg(rows=("actual", "size"), predicted=("score", "mean"), actual=("actual", "mean")).round(3)
     band = pd.cut(proba, BINS, include_lowest=True)
     table = pd.DataFrame({"score": proba, "actual": y.to_numpy()}).groupby(band, observed=False)
     return table.agg(rows=("actual", "size"), predicted=("score", "mean"), actual=("actual", "mean")).round(3)
@@ -69,10 +59,6 @@ def calibration_table(y: pd.Series, proba: np.ndarray) -> pd.DataFrame:
 
 def feature_impact(model, rows: pd.DataFrame) -> list[tuple[str, float]]:
     """How much average precision drops when one column is shuffled. Biggest drop first."""
-    # TODO 4: result = permutation_importance(model, rows[FEATURE_COLUMNS], rows[LABEL],
-    #             scoring="average_precision", n_repeats=10, random_state=0)
-    #   pairs = [(name, round(float(drop), 3)) for name, drop in zip(FEATURE_COLUMNS, result.importances_mean)]
-    #   return sorted(pairs, key=lambda pair: pair[1], reverse=True)
     result = permutation_importance(model, rows[FEATURE_COLUMNS], rows[LABEL],
                                     scoring="average_precision", n_repeats=10, random_state=0)
     pairs = [(name, round(float(drop), 3)) for name, drop in zip(FEATURE_COLUMNS, result.importances_mean)]

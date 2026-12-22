@@ -24,6 +24,7 @@ TAGS = [
     {"name": "v1: tickets", "description": "The course API contract (docs/api-spec-v1.md), unchanged."},
     {"name": "model", "description": "Module 19: score a ticket's risk of missing its SLA with the deployed model "
                                   "(train it first: `uv run python -m app.ml.train` then `app.ml.evaluate`)."},
+    {"name": "summary", "description": "Module 23: the ticket summary (counts by status, estimate total, tickets needing attention). Viewers and clerks; built from docs/specs/summary.md."},
     {"name": "assistant", "description": "Module 21: ask about tickets or the support handbook. Read-only tools, "
                                       "prompt-injection refusal, personal data removed, cost budget and traces."},
 ]

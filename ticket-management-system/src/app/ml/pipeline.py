@@ -37,10 +37,6 @@ def three_way_split(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.Da
 
 def build_pipeline(model) -> Pipeline:
     """Numbers: fill gaps with the median, then scale. Categories: one column per value. Then the model."""
-    # TODO 2: prep = ColumnTransformer([
-    #       ("num", Pipeline([("impute", SimpleImputer(strategy="median")), ("scale", StandardScaler())]), NUMERIC),
-    #       ("cat", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL)])
-    #   return Pipeline([("prep", prep), ("model", model)])
     prep = ColumnTransformer([
         ("num", Pipeline([("impute", SimpleImputer(strategy="median")), ("scale", StandardScaler())]), NUMERIC),
         ("cat", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL),
@@ -58,11 +54,6 @@ def evaluate(pipeline: Pipeline, rows: pd.DataFrame) -> dict:
 
 def leaderboard(train: pd.DataFrame, valid: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """Fit every candidate on train, score it on valid. Best first, like an AutoML leaderboard."""
-    # TODO 3: for each name, model in candidates().items():
-    #     pipe = build_pipeline(model); pipe.fit(train[FEATURE_COLUMNS], train[LABEL])
-    #     keep pipe in fitted[name], and add {"model": name, **evaluate(pipe, valid)} to rows
-    #   board = pd.DataFrame(rows).sort_values("avg_precision", ascending=False, kind="stable").reset_index(drop=True)
-    #   return board, fitted
     rows, fitted = [], {}
     for name, model in candidates().items():
         pipe = build_pipeline(model)

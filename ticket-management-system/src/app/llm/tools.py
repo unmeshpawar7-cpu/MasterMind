@@ -1,89 +1,73 @@
-"""Read-only tools the assistant may ask for (Module 21). The model asks; our code checks the arguments and runs them.
+"""Tools the assistant may call (Module 21): read-only, with checked arguments.
 
-Every tool only reads: it cannot change a ticket, so a tricked model can at worst read what a viewer may read.
+Each tool has a name, a description and a Pydantic model for its arguments. The model sees the
+descriptions and asks for a tool; OUR code checks the arguments and runs it. Tools never change data.
 """
-from decimal import Decimal
-from functools import cached_property
+import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
-from app.llm.chunking import build_chunks
-from app.llm.search import Retriever
+from app.api.store import ID
 
+# Version 2 added pending and closed, and new tickets get 4-digit IDs (T-1000 and up): the tools know both.
 STATUSES = ("new", "in_progress", "pending", "resolved", "closed")
-RECORD_FIELDS = ("ticket_id", "customer", "status", "estimate_hours", "opened_on")
-
-
-def plain(value):
-    """A JSON-safe value: dates as ISO text, decimals as numbers (the database gives both)."""
-    if hasattr(value, "isoformat"):
-        return value.isoformat()
-    if isinstance(value, Decimal):
-        return float(value)
-    return value
+ID_PATTERN = r"^T-\d{3,6}$"
 
 
 class CountArgs(BaseModel):
-    model_config = ConfigDict(extra="forbid")
     status: Literal["new", "in_progress", "pending", "resolved", "closed"]
 
 
 class RecordArgs(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    key: str = Field(pattern=r"^T-\d{3,6}$")
+    key: str = Field(pattern=ID_PATTERN)
 
 
 class SearchArgs(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    query: str = Field(min_length=2, max_length=500)
-
-
-TOOL_HELP = {
-    "count_by_status": '{"status": one of new, in_progress, pending, resolved, closed}: how many tickets have that status',
-    "get_record": '{"key": a ticket ID such as "T-101"}: one ticket\'s customer, status, estimate and opening date',
-    "search_handbook": '{"query": words}: the 3 best handbook extracts, each with an id such as "sd-02-sla#1"',
-}
+    query: str = Field(min_length=3, max_length=300)
 
 
 class Toolbox:
-    """The three tools, over the app's ticket store (Store or SqlRepository) and the handbook."""
+    """The tools, bound to the app's store and the handbook retriever (given, except run())."""
 
-    def __init__(self, store, retriever: Retriever | None = None):
-        self.store = store
-        self._retriever = retriever
-        self.tools = {
-            "count_by_status": (CountArgs, self.count_by_status),
-            "get_record": (RecordArgs, self.get_record),
-            "search_handbook": (SearchArgs, self.search_handbook),
+    def __init__(self, store, retriever):
+        self.store, self.retriever = store, retriever
+        self.specs = {
+            "count_by_status": ("How many tickets have one status.", CountArgs, self.count_by_status),
+            "get_record": ("One ticket by its ID, e.g. T-101.", RecordArgs, self.get_record),
+            "search_handbook": ("The best handbook extracts for a policy or how-to question.", SearchArgs, self.search_handbook),
         }
 
-    @cached_property
-    def retriever(self) -> Retriever:
-        return self._retriever or Retriever(build_chunks())
-
-    def names(self) -> list[str]:
-        return list(self.tools)
-
-    def run(self, name: str, args: dict) -> dict:
-        """Check the arguments with Pydantic, then run the tool. Problems come back as {"error": ...}, never raised."""
-        if name not in self.tools:
-            return {"error": f"unknown tool {name!r}; the tools are {', '.join(self.tools)}"}
-        model, fn = self.tools[name]
-        try:
-            checked = model.model_validate(args if isinstance(args, dict) else {})
-        except ValidationError as err:
-            return {"error": f"bad arguments for {name}: {err.errors()[0]['msg']}"}
-        return fn(checked)
+    def describe(self) -> str:
+        """The tool list for the prompt: name, description, JSON schema of the arguments."""
+        import json
+        return "\n".join(f"- {name}: {desc} Arguments: {json.dumps(model.model_json_schema()['properties'])}"
+                         for name, (desc, model, _) in self.specs.items())
 
     def count_by_status(self, args: CountArgs) -> dict:
         return {"status": args.status, "count": len(self.store.list(args.status))}
 
     def get_record(self, args: RecordArgs) -> dict:
         row = self.store.get(args.key)
-        if row is None:
-            return {"found": False, "key": args.key}
-        return {"found": True, "record": {k: plain(row[k]) for k in RECORD_FIELDS if k in row}}
+        return {"found": False, ID: args.key} if row is None else {"found": True, **{k: str(v) for k, v in row.items()}}
 
     def search_handbook(self, args: SearchArgs) -> dict:
-        return {"results": [{"id": c.id, "text": c.text} for c in self.retriever.search(args.query, k=3)]}
+        return {"extracts": [{"id": c.id, "text": c.text} for c in self.retriever.search(args.query, k=3)]}
+
+    def run(self, name: str, args: dict) -> dict:
+        """Run one tool safely. Never raises: problems come back as {"error": "..."} for the model to read."""
+        if name not in self.specs:
+            return {"error": f"unknown tool: {name}"}
+        _, model, function = self.specs[name]
+        try:
+            checked = model(**(args or {}))
+        except (ValidationError, TypeError) as err:
+            msg = err.errors()[0]["msg"] if isinstance(err, ValidationError) else str(err)
+            return {"error": f"bad arguments for {name}: {msg}"}
+        return function(checked)
+
+
+def find_id(text: str) -> str | None:
+    """An ID in free text, if there is one (used by the offline stand-in)."""
+    m = re.search(ID_PATTERN.strip("^$"), text)
+    return m.group(0) if m else None

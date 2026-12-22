@@ -25,8 +25,6 @@ FALLBACK = Answer(answer="Sorry, I couldn't answer that. Please check the handbo
 
 def build_prompt(question: str, chunks: list[Chunk]) -> str:
     """The user message: numbered extracts, then the question."""
-    # TODO 3: lines = ["Handbook extracts:"] + [f"[{c.id}] {c.text}" for c in chunks]
-    #   then an empty line, then f"Question: {question}"; join with "\n" and return.
     lines = ["Handbook extracts:"] + [f"[{c.id}] {c.text}" for c in chunks]
     return "\n".join(lines + ["", f"Question: {question}"])
 
@@ -44,9 +42,6 @@ def ask(question: str, retriever, llm, k: int = 3) -> tuple[Answer, Reply | None
     chunks = retriever.search(question, k=k)
     allowed = {c.id for c in chunks}
     prompt = build_prompt(question, chunks)
-    # TODO 4: reply = llm.complete(SYSTEM, prompt); try parse_answer(reply.text, allowed) and return (answer, reply, chunks).
-    #   On ValidationError: try once more with prompt + "\n\nYour last reply was not valid JSON. Reply with JSON only."
-    #   If that fails too, return (FALLBACK, reply, chunks).
     reply = None
     for attempt in (prompt, prompt + "\n\nYour last reply was not valid JSON. Reply with JSON only."):
         reply = llm.complete(SYSTEM, attempt)

@@ -31,6 +31,8 @@ customers = Table(
     metadata,
     Column("customer_id", Integer, primary_key=True),
     Column("name", String(100), nullable=False, unique=True),
+    # Module 29 (expand step): the priority this customer's new tickets start at; NULL until backfilled.
+    Column("priority", String(20), nullable=True),
 )
 
 # The allowed values, in workflow order. The data contract (Module 10) and API v1 accept only the

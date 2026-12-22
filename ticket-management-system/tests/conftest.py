@@ -1,6 +1,8 @@
 """Shared fixtures. pytest hands these to any test that names them as a parameter."""
 import copy
 import os
+import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -8,7 +10,21 @@ from app import models, sample_data
 
 # A throwaway signing secret for the tests (a real one lives only in .env).
 os.environ.setdefault("JWT_SECRET", "test-only-secret-" + "0123456789abcdef" * 3)
-os.environ.setdefault("LOG_LEVEL", "WARNING")
+# An app built without an engine (the course's acceptance tests pass only a Store) opens DATABASE_URL.
+# Point it at a throwaway SQLite file, so no test ever reads or writes db/dev.db or a developer's database.
+SESSION_DB = Path(tempfile.mkdtemp(prefix="tms-tests-")) / "session.db"
+os.environ["DATABASE_URL"] = f"sqlite:///{SESSION_DB.as_posix()}"
+os.environ.pop("DB_HOST", None)   # Module 27: DB_HOST would build a PostgreSQL address instead
+
+
+@pytest.fixture(scope="session", autouse=True)
+def session_database():
+    """The tables in the throwaway database, so training logins work there as on a fresh install."""
+    from app.database import get_engine
+    from app.schema import metadata
+    engine = get_engine()
+    metadata.create_all(engine)
+    engine.dispose()
 
 
 @pytest.fixture

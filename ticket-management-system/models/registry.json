@@ -1,0 +1,30 @@
+{
+  "models": {
+    "risk": [
+      {
+        "version": 1,
+        "stage": "archived",
+        "file": "risk-v1.json",
+        "sha256": "38c5278d468275bcf2f006ae764dd7a92398b01fd3edee9d02c76df69c6ef75e",
+        "metrics": {
+          "accuracy_reference": 0.8855
+        },
+        "data": "reference",
+        "created": "2026-12-16T01:42:41+00:00"
+      },
+      {
+        "version": 2,
+        "stage": "production",
+        "file": "risk-v2.json",
+        "sha256": "45c7b6a9df35f5e1fcd2c4341f8b63e6e759703b49b83d6a80ab029859f15dfd",
+        "metrics": {
+          "accuracy_week": 4,
+          "accuracy": 0.76
+        },
+        "data": "weeks 2-3",
+        "created": "2026-12-16T01:42:41+00:00",
+        "promoted": "2026-12-16T01:42:41+00:00"
+      }
+    ]
+  }
+}

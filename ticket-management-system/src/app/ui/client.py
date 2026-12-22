@@ -18,12 +18,6 @@ class UiError(Exception):
 
 def friendly_error(response: httpx.Response) -> str:
     """One sentence for a person, from the API's error shape."""
-    # TODO 3: body = response.json().get("error") (if the answer isn't JSON or has no "error",
-    #   return f"Unexpected answer from the API ({response.status_code})"). Then by body["code"]:
-    #   "validation_error" -> "; ".join(f"{field}: {problem}") over body["details"], using only the
-    #                          last part of each field ("body.ticket_id" -> "ticket_id")
-    #   "forbidden"        -> "Your role can't do this. Ask a clerk."
-    #   anything else      -> body["message"]   (for example "Wrong username or password")
     try:
         body = response.json().get("error")
     except ValueError:
@@ -59,16 +53,12 @@ class ApiClient:
 
     def login(self, username: str, password: str) -> str:
         """Log in and keep the token; UiError if the API says no."""
-        # TODO 1: POST /token with data={"username": ..., "password": ...} (form fields, not JSON).
-        #   body = self._check(response); self.token = body["access_token"]; return self.token
         response = self.http.post("/token", data={"username": username, "password": password})
         self.token = self._check(response)["access_token"]
         return self.token
 
     def list_page(self, status: str | None = None, limit: int = 10, offset: int = 0) -> dict:
         """One page: {"items", "total", "limit", "offset", "next_offset"}."""
-        # TODO 2: params = {"limit": limit, "offset": offset}, plus "status" when it isn't None.
-        #   GET PREFIX with params and self._headers(); return self._check(response).
         params = {"limit": limit, "offset": offset}
         if status is not None:
             params["status"] = status

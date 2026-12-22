@@ -280,6 +280,7 @@ Unchanged from Modules 14 and 15 and verified by `check_api.py` and `check_acces
 | `GET /api/v1/tickets/{key}` | viewer | 200 or 404 `{"error": {"code": "not_found", "message": "T-999 not found"}}` |
 | `POST /api/v1/tickets` | clerk | `ticket_id` (`^T-\d{3}$`), `customer`, `estimate_hours`, `opened_on`, `status`; 201 + `Location`; 409 |
 | `PATCH /api/v1/tickets/{key}` | clerk | `status?`, `estimate_hours?`; 400 if empty |
+| `GET /api/v1/tickets/summary` | viewer | Module 23, built from `docs/specs/summary.md`: `total`, `by_status` (new, in_progress, resolved; zeros shown; `pending` counts as in_progress and `closed` as resolved), `total_estimate_hours`, `attention` (the new tickets' IDs) |
 
 Compatibility notes for v1 clients:
 
@@ -287,12 +288,19 @@ Compatibility notes for v1 clients:
 - Tickets managed through v2 may carry the statuses `pending` and `closed`.
 - v1 writes are not recorded in the activity log. That is the course's behaviour, kept so v1 stays as published.
 
+Operations (Module 28), on every route:
+
+- Every response carries `X-Request-ID`: the caller's (up to 64 characters) or a new one. The server logs one JSON
+  line per request with `request_id`, `trace_id`, `method`, `route`, `status` and `duration_ms`.
+- `GET /metrics` (no sign-in, not in Swagger) serves `http_requests_total` and `http_request_duration_seconds` by
+  method and route template, in Prometheus format. In production, expose it only to the monitoring network.
+
 ## 9. Model scoring and the assistant (Modules 19 and 21)
 
 | Method and path | Role | Notes |
 | --- | --- | --- |
 | `POST /api/v1/tickets/score` | viewer | Body: `estimate_hours` (≥ 0), `attachments` (≥ 1), `is_urgent` (0 or 1), `customer_past_breaches` (≥ 0), `queue_size` (≥ 0), `channel` (`email` or `phone`). 200 `{"score", "flag", "model", "threshold"}`; 422 on bad input; 503 until `models/final.joblib` exists |
-| `POST /api/v1/assistant/ask` | viewer | Body: `question` (3–1000 characters). 200 `{"answer", "sources", "tools", "redacted", "trace_id", "prompt_version", "route", "cached", "cost", "outcome"}`; 400 `question_refused` "Question refused: possible prompt injection"; 429 `budget_exceeded` once the day's `LLM_DAILY_BUDGET` is spent |
+| `POST /api/v1/assistant/ask` | viewer | Body: `question` (up to 500 characters are answered). 200 `{"answer", "sources", "tools", "redacted", "trace_id", "model", "prompt_version", "cached", "cost", "latency_ms"}`; 400 "Question refused: …" (empty, too long or a likely prompt injection); 429 once the day's `LLM_DAILY_BUDGET` is spent |
 | `GET /api/v1/assistant/usage` | admin | Today's spend and budget, calls, cache hits, p95 latency and the models in use |
 
 - Both use the same bearer token as v2, so the web UI's **Assistant** page calls them directly.

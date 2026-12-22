@@ -23,11 +23,6 @@ def chunk_markdown(doc: str, text: str, max_words: int = 80, overlap: int = 15) 
 
     A section longer than max_words is cut into windows of max_words words that overlap by `overlap` words.
     """
-    # TODO 1: title = the text after "# " on the first line.
-    #   Split the rest on lines that start with "## "; for each section: heading = its first line,
-    #   body = the remaining lines joined with spaces. Cut the body's words into windows:
-    #   start at 0, take max_words, then move on by max_words - overlap, until the end.
-    #   Each window becomes Chunk(id=f"{doc}#{n}", doc=doc, text=f"{title} - {heading}: {window}"), n counting from 1.
     lines = text.strip().splitlines()
     title = lines[0].lstrip("# ").strip()
     chunks: list[Chunk] = []

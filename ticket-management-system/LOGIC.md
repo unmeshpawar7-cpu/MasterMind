@@ -96,7 +96,16 @@ ticket-management-system/
 | 18 Predictive blueprint | `ml/features.py`, `ml/pipeline.py`, `ml/tracking.py`, `ml/train.py` | the champion model, tracked in MLflow |
 | 19 Evaluation, deployment | `ml/evaluate.py`, `ml/serve.py`, `api/scoring.py` | `POST /api/v1/tickets/score` and the SLA-risk form |
 | 20 LLM blueprint | `llm/chunking.py`, `llm/search.py`, `llm/rag.py`, `llm/client.py`, `llm/evals.py` | handbook answers with sources |
-| 21 LLM deployment | `llm/tools.py`, `llm/agent.py`, `llm/guardrails.py`, `llm/gateway.py`, `llm/assistant.py`, `api/assistant.py` | `POST /api/v1/assistant/ask` and the Assistant page |
+| 21 LLM deployment | `llm/tools.py`, `llm/agent.py`, `llm/guardrails.py`, `llm/gateway.py`, `llm/tracing.py`, `prompts/`, `api/assistant.py` | `POST /api/v1/assistant/ask` and the Assistant page |
+| 22 Spec-driven development | `docs/api-spec-v1.md`, `tests/acceptance/`, `docs/tasks/`, `AGENTS.md`, `tools/spec_lint.py`, `tools/pack_task.py` | the v1 contract with testable criteria; one acceptance test per criterion |
+| 23 Agent build from a spec | `api/summary.py`, `docs/specs/summary.md`, `docs/reviews/`, `docs/spec-rubric.md` | `GET /api/v1/tickets/summary`; v2's `pending` and `closed` counted so the counts add up |
+| 24 Unfamiliar code | `aging/`, `docs/discovery/`, `tests/characterization/`, `tools/map_code.py` | the aging report, pinned by golden files before CR-24 changed it |
+| 25 Capstone | `notices/`, `docs/capstone/`, `tests/capstone/` | the notices batch with CR-31 (the kit's worked example) |
+| 26 Containers | `Dockerfile`, `.dockerignore`, `compose.yaml`, `docs/container/scan.md` | the image and the db → migrate → api stack |
+| 27 Cloud, environments | `settings.py`, `db_roles.py`, `compose.staging.yaml`, `deploy/iam/`, `docs/cloud/environments.md` | `read_secret` and `database_url` used by `security.py` and `database.py`; unsafe staging and prod settings refused |
+| 28 Observability | `observability.py`, `drift.py`, `deploy/observability/alerts.yml`, `docs/observability/` | one JSON log line and one request ID per request, `/metrics`, trace spans; drift report and monitoring plan |
+| 29 Release, rollback | `router.py`, `release_plan.py`, `recovery.py`, `registry.py`, `challenger.py`, `compose.release.yaml`, `tools/release.py`, `tools/backup.py` | blue-green and canary releases, the `customers.priority` expand migration, backup drills, model releases |
+| 30 Incidents | `docs/observability/runbook.md`, `docs/incidents/`, `tools/incident.py`, `tools/drift_incident.py` | the runbook and the solo incident and postmortem each person does |
 
 The full mapping, with the course's own requirements, is in [PROJECT_GAP_ANALYSIS.md](PROJECT_GAP_ANALYSIS.md).
 
@@ -182,7 +191,7 @@ sequenceDiagram
     participant P as repositories
     participant DB as Database
     B->>M: PATCH + Bearer token
-    M->>R: request ID assigned, timer started
+    M->>R: request ID assigned (observability.py), trace span and timer started
     R->>R: TicketPatch validates the body (unknown fields → 422)
     R->>D: SignedIn → current_user(token)
     D->>DB: load account, check active and tokens_valid_after
@@ -193,7 +202,7 @@ sequenceDiagram
     S->>P: update_ticket + activity.record("status_changed")
     S->>DB: COMMIT
     R-->>B: 200 TicketDetail (notes only for agents)
-    M-->>B: X-Request-ID, security headers, timing log
+    M-->>B: X-Request-ID, security headers; one JSON log line, metrics updated
 ```
 
 ## 7. Database relationships
@@ -455,37 +464,47 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  Q[POST /api/v1/assistant/ask, viewer+] --> I{looks_like_injection?}
-  I -- yes --> X[400 Question refused + trace]
-  I -- no --> P[redact_pii: EMAIL, PHONE, CARD, PAN]
-  P --> RT[route_for: small or strong]
-  RT --> L[run_agent: at most 4 steps]
-  L -->|each step| G[Gateway.complete: cache, budget, meter]
+  Q[POST /api/v1/assistant/ask, viewer+] --> I{guardrails.check_input}
+  I -- empty, over 500 characters or injection --> X[400 Question refused + trace]
+  I -- allowed --> P[redact_pii: CARD, PHONE, EMAIL, PAN]
+  P --> V[tracing.load_prompt: prompts/agent_v1.txt, version and hash]
+  V --> L[agent.run: at most 4 steps]
+  L -->|each step| G[Gateway.complete: route, cache, budget, cost]
   G -->|tool request| TB[Toolbox.run: Pydantic args, read-only]
   TB --> DB[(tickets via the v1 store)]
   TB --> HB[handbook: hybrid BM25 + vector search]
-  L --> O[check_output: system prompt, secrets, personal data]
-  O --> TR[Tracer.write: one redacted JSON line]
-  TR --> OUT[200 answer, sources, tools, trace_id]
-  G -- budget spent --> Z[429 budget_exceeded]
+  L --> O[check_output: secrets, system prompt, personal data]
+  O --> TR[tracing.record: one redacted JSON line]
+  TR --> OUT[200 answer, sources, tools, model, trace_id]
+  G -- budget spent --> Z[429]
 ```
+
+The Module 21 code follows the course kit (`src/app/llm/agent.py`, `tools.py`, `guardrails.py`, `gateway.py`,
+`tracing.py`, `src/app/api/assistant.py`), with this project's additions noted below.
 
 - **Handbook answers (Module 20)**: `chunking.build_chunks` cuts `data/handbook/*.md` into windows of at most
   80 words with a 15-word overlap and the title in front; `search.Retriever` fuses BM25 and vector rankings with
   reciprocal rank fusion, 1/(60 + rank); `rag.ask` builds the prompt from numbered extracts, validates the JSON
   answer with Pydantic, retries once, then falls back. `evals.run_evals` scores the golden set.
-- **Tools**: `tools.Toolbox` has `count_by_status`, `get_record` and `search_handbook`. Arguments are checked
-  with Pydantic models that forbid extra fields; an unknown tool or a bad argument comes back as
-  `{"error": ...}`. Dates and decimals are turned into JSON-safe values. `mcp_server.py` serves the same tools
-  over MCP (stdio).
-- **Agent**: `agent.run_agent` sends the system prompt (`agent.SYSTEM`, version `v1`, hash `PROMPT_HASH`) and a
-  transcript through the gateway. A `{"tool"}` reply runs a tool and appends its result as data; an
-  `{"answer"}` reply ends the loop, keeping only sources the tools really returned; anything else, or 4 steps,
-  ends with `GIVE_UP`.
-- **Gateway**: `gateway.Gateway.complete` keys its cache on the route, system prompt and transcript, so a repeated
-  question costs nothing while changed ticket data (a different tool result) is never served stale. Cost is
-  `(input x price_in + output x price_out) / 1,000,000` with the prices in `.env`; past `LLM_DAILY_BUDGET`
-  for the UTC day it raises `BudgetExceeded`.
+- **Tools**: `tools.Toolbox(store, retriever)` has `count_by_status`, `get_record` and `search_handbook`.
+  Arguments are checked with Pydantic models; an unknown tool or a bad argument comes back as `{"error": ...}`.
+  This project's tools know version 2's statuses (`pending`, `closed`) and 4-digit IDs (`T-1000` and up).
+  `mcp_server.py` serves the same tools over MCP (stdio).
+- **Agent**: `agent.run(question, tools, llm)` sends the prompt from `prompts/agent_<PROMPT_VERSION>.txt` and a
+  transcript. A `{"tool"}` reply runs a tool and appends its result as data; an `{"answer"}` reply ends the loop;
+  anything else, or 4 steps, ends with `GIVE_UP`. Added here: the answer keeps only sources the handbook search
+  really returned in that run, so a model cannot cite pages that do not exist.
+- **Guardrails**: `check_input` refuses empty, over-long and injection-like questions (the kit's patterns plus
+  "ignore your rules" and "pretend you are the developer"); `redact_pii` hides cards, phones, emails and PANs
+  before the model and the trace; `check_output` refuses secret patterns, the real `JWT_SECRET` value and lines
+  of the system prompt, and redacts personal data.
+- **Gateway**: `gateway.Gateway.complete` routes long or comparative questions to the strong model, keys its cache
+  on the model, system prompt and transcript (so changed ticket data is never served stale), and records every
+  call's cost `(input x price_in + output x price_out) / 1,000,000`. Past `LLM_DAILY_BUDGET` it raises
+  `BudgetExceeded`. Added here: the budget starts again each UTC day, the cache keeps the newest 512 answers, a
+  lock keeps parallel requests from racing, and `usage()` feeds `GET /api/v1/assistant/usage` (admins).
+- **Traces**: `tracing.record` appends one JSON line per question to `LLM_TRACE_FILE` (redacted question,
+  prompt version and hash, tools, calls, cost, latency, output check), refusals and over-budget requests included.
 - **Provider**: `LLM_PROVIDER=offline` uses `agent.OfflineAgentLLM`, a deterministic stand-in that is not a
   language model; `anthropic` or `openai` use the real clients in `client.py`.
 - **Who may ask**: viewers and above, the same as v1 reads; the tools never write.

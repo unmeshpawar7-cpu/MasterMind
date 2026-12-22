@@ -80,9 +80,6 @@ class VectorIndex:
 
 def hybrid(keyword: list[tuple[str, float]], vector: list[tuple[str, float]], k: int = 3, c: int = 60) -> list[tuple[str, float]]:
     """Reciprocal rank fusion: each list gives a chunk 1 / (c + rank), rank counting from 1. Add, sort, keep k."""
-    # TODO 2: scores = {}; for each list, for rank, (chunk_id, _) in enumerate(list, start=1):
-    #     scores[chunk_id] = scores.get(chunk_id, 0) + 1 / (c + rank)
-    #   return the k best as (chunk_id, round(score, 4)), highest first; equal scores in chunk_id order.
     scores: dict[str, float] = {}
     for ranking in (keyword, vector):
         for rank, (cid, _) in enumerate(ranking, start=1):

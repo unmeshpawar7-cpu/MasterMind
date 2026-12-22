@@ -5,12 +5,12 @@ DATABASE_URL in .env decides. Examples:
     DATABASE_URL=postgresql://app:secret@localhost:5432/appdb          (PostgreSQL)
 If DATABASE_URL is not set, the app uses sqlite:///db/dev.db.
 """
-import os
 from pathlib import Path
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 
+from app import settings
 from app.config import load_dotenv
 
 DEFAULT_URL = "sqlite:///db/dev.db"
@@ -24,9 +24,9 @@ def with_driver(url: str) -> str:
 
 
 def database_url() -> str:
-    """The database address, from DATABASE_URL (or the SQLite default)."""
+    """The database address: DATABASE_URL, or DB_HOST + DB_USER + the DB_PASSWORD secret (Module 27), or SQLite."""
     load_dotenv()
-    return with_driver(os.environ.get("DATABASE_URL", "").strip() or DEFAULT_URL)
+    return with_driver(settings.database_url())
 
 
 def get_engine(url: str | None = None) -> Engine:

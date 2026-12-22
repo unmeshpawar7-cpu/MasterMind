@@ -10,6 +10,8 @@ from functools import lru_cache
 from mcp.server.mcpserver import MCPServer
 
 from app.api.repository import SqlRepository
+from app.llm.chunking import build_chunks
+from app.llm.search import Retriever
 from app.llm.tools import Toolbox
 
 server = MCPServer(name="ticket-desk", instructions="Read-only tools over the ticket desk: counts, one ticket, the handbook.")
@@ -17,7 +19,7 @@ server = MCPServer(name="ticket-desk", instructions="Read-only tools over the ti
 
 @lru_cache(maxsize=1)
 def toolbox() -> Toolbox:
-    return Toolbox(SqlRepository())
+    return Toolbox(SqlRepository(), Retriever(build_chunks()))
 
 
 @server.tool()

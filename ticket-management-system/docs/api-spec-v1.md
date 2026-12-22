@@ -1,6 +1,6 @@
 # API spec: Ticket triage API, version 1
 
-Status: agreed · Owner: the squad · Source of truth for the code and for check_api.py
+Status: agreed after review · Owner: the squad · The contract for the code, for check_api.py, for tests/acceptance and for the agent tasks
 
 ## Purpose
 
@@ -42,3 +42,14 @@ Codes: `bad_request` (400), `not_found` (404), `conflict` (409), `validation_err
 ## Versioning
 
 Version 1 never removes or renames a field, and never changes a field's meaning. Adding an optional field is allowed. Anything else is version 2, at /api/v2, while version 1 keeps working.
+
+## Out of scope (version 1)
+
+- Deleting a ticket: version 1 has no DELETE; a status change is enough. Version 2 (`/api/v2`) deletes, for admins.
+- Logins and roles are not part of this resource contract: Module 15 added them (spec v1.1), and API_DOCUMENTATION.md lists who may call what.
+- Sorting by anything but the ID, and searching by `customer`: version 2's ticket list does both.
+
+## Open questions
+
+- Should a version 1 client ever delete a ticket? Answered for version 2 only: admins may. Version 1 stays without DELETE.
+- Is 10 the right default page size? Kept at 10; the UI (Module 16) asks for the page size it wants.

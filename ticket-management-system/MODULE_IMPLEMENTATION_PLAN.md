@@ -208,9 +208,26 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | Tool use: the model asks, our code checks the arguments and runs read-only tools; an agent loop with a step limit and a safe way out; MCP; prompt injection (direct and indirect); removing personal data before the model and the log; output checks; a gateway that routes, caches, meters cost and enforces a daily budget; p95 latency; traces with the prompt version; the assistant in the live app |
 | In the TMS | Three tools over the live tickets and the handbook (`count_by_status`, `get_record`, `search_handbook`), also served over MCP. The agent stops after 4 steps or a non-JSON reply. Injections are refused (400), emails, phones, card and PAN numbers are redacted, and answers are checked for the system prompt, secrets and personal data. The gateway routes small/strong, caches repeats at no cost and stops at `LLM_DAILY_BUDGET` (429). Every question leaves a redacted trace line. `POST /api/v1/assistant/ask` (viewers and above) and the web UI's Assistant page use it |
-| Files | `src/app/llm/tools.py`, `agent.py`, `guardrails.py`, `gateway.py`, `assistant.py`, `mcp_server.py`, `mcp_client.py`, `src/app/api/assistant.py`, `check_assistant.py`, `checkpoint.py` |
+| Files | `src/app/llm/tools.py`, `agent.py`, `guardrails.py`, `gateway.py`, `tracing.py`, `mcp_server.py`, `mcp_client.py`, `prompts/agent_v1.txt`, `agent_v2.txt`, `src/app/api/assistant.py`, `check_assistant.py`, `checkpoint.py` |
 | Depends on | Module 20; Module 15 (roles); the v1 store |
-| Status | Implemented; `check_assistant.py` 7 of 7 and `checkpoint.py` 8 of 8 with the offline stand-in. The course published no Module 21 lab kit, so both checkers were written for this project from the Module 21 slides |
+| Status | Implemented from the course's Module 21 kit (first written from the slides, before the kit existed, then aligned with it). The kit's `check_assistant.py` 7 of 7 and `checkpoint.py` 8 of 8, unmodified, with the offline stand-in. Added for this project: the five statuses and 4-digit IDs, only real handbook sources kept, two more injection phrasings, the real JWT secret and the system prompt refused in answers, a budget per UTC day, a bounded cache, a thread lock and `GET /api/v1/assistant/usage` for admins |
+
+### Modules 22-30 · specs, agents, containers, cloud, observability, releases, incidents
+
+Each module's ticket solution from the course kit was copied in, then adapted where this application differs. Files
+that already existed were merged by hand.
+
+| Module | In the TMS | Checker |
+| --- | --- | --- |
+| 22 Spec-driven development | `docs/api-spec-v1.md` gains Out of scope and Open questions (written for this repository); `tests/acceptance/`; tasks T1-T4; `AGENTS.md` rewritten for this repository; `tools/spec_lint.py`, `tools/pack_task.py` | `check_spec.py` 7/7 |
+| 23 Agent implementation and spec checkpoint | `GET /api/v1/tickets/summary` from `docs/specs/summary.md`; tasks T5-T6; review and rubric. Spec refined for version 2's `pending` and `closed` statuses (they made the counts miss the total on live data) | `check_summary.py` 7/7 |
+| 24 Unfamiliar code | `app/aging`, discovery map, impact analysis, characterization (golden) tests, CR-24 | `check_change.py` 7/7 |
+| 25 Capstone | `app/notices`, CR-31 worked example from the kit (individual work: each person writes their own) | `check_capstone.py` 7/7 |
+| 26 Containers | `Dockerfile` (two stages, non-root, healthcheck; copies `README.md`, which `pyproject.toml` needs), `.dockerignore`, `compose.yaml`, scan record | `check_container.py` 3/7 here (no Docker); CI runs the rest |
+| 27 Cloud and environments | `app/settings.py` (`read_secret`, `database_url`), wired into `security.py` and `database.py`; `db_roles.py`; staging compose; IAM policy; environments map | `check_cloud.py` 5/7 here; CI runs the rest |
+| 28 Observability | `app/observability.py` (JSON logs, request and trace IDs, `/metrics`, spans) merged with our middleware so each request has one ID and one log line; alerts, diagnosis, drift and monitoring plan | `check_obs.py` 7/8 here; CI runs the rest |
+| 29 Release, rollback, recovery | router, release plan, recovery, registry and challenger; the expand migration adds `customers.priority` (tickets already had a priority) on top of this repository's chain | `check_release.py` 5/8 here; CI runs the rest |
+| 30 Incident checkpoint | runbook, templates, incident and drift-incident tools | `check_incident.py` 2/6 until each person does their timed incident; not run in CI |
 
 ## 3. Dependencies between modules
 

@@ -10,7 +10,6 @@ import getpass
 import hashlib
 import hmac
 import json
-import os
 import secrets
 import sys
 from collections.abc import Callable
@@ -22,6 +21,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
 
 from app.config import get_settings, load_dotenv
+from app.settings import read_secret
 
 USERS_FILE = Path("config/users.json")
 # The role ladder: each role can do everything the roles below it can, and more.
@@ -74,7 +74,7 @@ def authenticate(username: str, password: str) -> dict | None:
 
 def secret() -> str:
     load_dotenv()
-    value = os.environ.get("JWT_SECRET", "")
+    value = read_secret("JWT_SECRET", "") or ""   # Module 27: JWT_SECRET_FILE, or JWT_SECRET
     if len(value) < 32:
         raise RuntimeError("JWT_SECRET is not set (or shorter than 32 characters). Put one in .env: "
                            "JWT_SECRET=$(python -c 'import secrets; print(secrets.token_hex(32))')")

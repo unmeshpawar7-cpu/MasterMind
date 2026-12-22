@@ -1,0 +1,54 @@
+# Module 27: "staging" on one machine, the way it will run in the cloud.
+# Use it on top of the base file:
+#   docker compose -f compose.yaml -f compose.staging.yaml up -d --wait
+# Secrets come from files in secrets/ (never committed): uv run python tools/make_secrets.py
+# Its own project name, so it never shares a database volume with dev; the api answers on port 8001.
+name: squad-app-staging
+
+services:
+  db:
+    networks: [backend]
+    environment:
+      POSTGRES_PASSWORD: !reset null
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_owner_password
+    secrets: [db_owner_password]
+
+  migrate:
+    networks: [backend]
+    environment:
+      APP_ENV: staging
+      DATABASE_URL: !reset null
+      DB_HOST: db
+      DB_USER: app
+      DB_PASSWORD_FILE: /run/secrets/db_owner_password
+      APP_DB_USER: app_rw
+      APP_DB_PASSWORD_FILE: /run/secrets/app_db_password
+    secrets: [db_owner_password, app_db_password]
+    command: ["sh", "-c", "alembic upgrade head && python -m app.load && python -m app.db_roles"]
+
+  api:
+    networks: [frontend, backend]
+    environment:
+      APP_ENV: staging
+      DATABASE_URL: !reset null
+      JWT_SECRET: !reset null
+      DB_HOST: db
+      DB_USER: app_rw
+      DB_PASSWORD_FILE: /run/secrets/app_db_password
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+    secrets: [app_db_password, jwt_secret]
+    command: ["sh", "-c", "python -m app.settings && exec uvicorn app.api.main:app --host 0.0.0.0 --port 8000"]
+    ports: !override ["8001:8000"]
+
+networks:
+  frontend: {}
+  backend:
+    internal: true   # no way in or out except from services on this network
+
+secrets:
+  db_owner_password:
+    file: ./secrets/db_owner_password.txt
+  app_db_password:
+    file: ./secrets/app_db_password.txt
+  jwt_secret:
+    file: ./secrets/jwt_secret.txt

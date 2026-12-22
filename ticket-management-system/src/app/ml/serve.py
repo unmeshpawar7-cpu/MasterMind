@@ -31,10 +31,6 @@ def model_name(path: Path = MODEL_PATH) -> str:
 
 def score_frame(model, rows: pd.DataFrame, threshold: float = THRESHOLD) -> pd.DataFrame:
     """A copy of rows with two new columns: score (0 to 1, 3 decimals) and flag (1 if score >= threshold)."""
-    # TODO 5: out = add_features(rows)            (the same feature code as training)
-    #   out["score"] = model.predict_proba(out[FEATURE_COLUMNS])[:, 1].round(3)
-    #   out["flag"] = (out["score"] >= threshold).astype(int)
-    #   return out
     out = add_features(rows)
     out["score"] = model.predict_proba(out[FEATURE_COLUMNS])[:, 1].round(3)
     out["flag"] = (out["score"] >= threshold).astype(int)

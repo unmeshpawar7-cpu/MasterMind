@@ -1,0 +1,45 @@
+# Module 29: blue-green and canary on one machine, on top of the Module 27 staging stack.
+#   uv run python tools/release.py up        (it runs: docker compose -f compose.yaml -f compose.staging.yaml
+#                                             -f compose.release.yaml --profile release up -d --wait)
+# blue = the staging api (:8001); green = a second copy (:8002); the router (:8080) splits traffic between them
+# by deploy/release/traffic.json. tools/release.py sets the images (BLUE_IMAGE, GREEN_IMAGE) and the split.
+services:
+  api:
+    image: ${BLUE_IMAGE:-squad-app-api:dev}
+    environment:
+      DB_PASSWORD_FILE: /run/secrets/${BLUE_DB_SECRET:-app_db_password}
+
+  api-green:
+    image: ${GREEN_IMAGE:-squad-app-api:dev}
+    profiles: [release]
+    networks: [frontend, backend]
+    environment:
+      APP_ENV: staging
+      DB_HOST: db
+      DB_USER: app_rw
+      DB_PASSWORD_FILE: /run/secrets/${GREEN_DB_SECRET:-app_db_password}
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+    secrets: [app_db_password, jwt_secret]
+    command: ["sh", "-c", "python -m app.settings && exec uvicorn app.api.main:app --host 0.0.0.0 --port 8000"]
+    ports: ["8002:8000"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  router:
+    image: squad-app-api:dev
+    profiles: [release]
+    networks: [frontend]
+    command: ["python", "-m", "app.router"]
+    environment:
+      ROUTER_BLUE: http://api:8000
+      ROUTER_GREEN: http://api-green:8000
+      TRAFFIC_FILE: /release/traffic.json
+    volumes:
+      - ./deploy/release:/release:ro
+    ports: ["8080:8080"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/router/status', timeout=3)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

@@ -12,9 +12,11 @@ dependencies = [
     "mcp>=2.4.0",
     "mlflow>=3.19.0",
     "openai>=3.74.1",
+    "opentelemetry-sdk>=1.46.2",
     "pandas>=2.2",
     "pandera>=0.22",
     "polars>=1.0",
+    "prometheus-client>=0.27.0",
     "psycopg[binary]>=3.2",
     "pydantic>=2.8",
     "pyjwt>=2.9",
@@ -28,6 +30,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8.3",
+    "pyyaml>=6.0.5",
 ]
 e2e = [
     "axe-playwright-python>=0.1.10",
@@ -45,3 +48,8 @@ packages = ["src/app"]
 testpaths = ["tests"]
 # Starlette suggests httpx2 for its TestClient; httpx is the course's HTTP client (Module 11).
 filterwarnings = ["ignore:.*httpx2"]
+
+[tool.ruff.lint.per-file-ignores]
+# The course's acceptance tests (Modules 22-25) are the contract and stay exactly as the kits ship them.
+"tests/acceptance/*" = ["F401"]
+"tests/capstone/*" = ["F401"]

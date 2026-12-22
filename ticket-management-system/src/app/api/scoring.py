@@ -35,10 +35,6 @@ def score(body: ScoreIn) -> dict:
         model = load_model()
     except FileNotFoundError:
         raise HTTPException(status_code=503, detail="No model deployed: run app.ml.train and app.ml.evaluate") from None
-    # TODO 6: row = pd.DataFrame([body.model_dump()])
-    #   result = score_frame(model, row).iloc[0]
-    #   return {"score": float(result["score"]), "flag": bool(result["flag"]),
-    #           "model": model_name(), "threshold": THRESHOLD}
     row = pd.DataFrame([body.model_dump()])
     result = score_frame(model, row).iloc[0]
     return {"score": float(result["score"]), "flag": bool(result["flag"]),

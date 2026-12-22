@@ -1,0 +1,26 @@
+# Never send these to the image build
+.env
+.env.*
+!.env.example
+.git
+.venv
+__pycache__/
+*.pyc
+.pytest_cache/
+db/
+outbox/
+logs/
+tests/
+docs/
+ui/
+demo/
+*.md
+!README.md
+# This repository also holds the lab kits and local model / LLM files: none of them belong in the image
+module*-lab-kit/
+module*-lab-kit.zip
+mlflow.db
+mlruns/
+mlartifacts/
+models/
+scores.csv

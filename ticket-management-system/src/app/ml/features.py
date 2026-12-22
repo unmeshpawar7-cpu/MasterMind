@@ -15,10 +15,6 @@ NUMERIC = [c for c in FEATURE_COLUMNS if c not in CATEGORICAL]
 
 def add_features(df: pd.DataFrame) -> pd.DataFrame:
     """A copy of df with the two new columns. Never change the input, never look at the label."""
-    # TODO 1: out = df.copy(), then
-    #   out["hours_per_attachment"] = estimate_hours divided by attachments
-    #   out["long_queue"] = 1 when queue_size is 30 or more, else 0
-    #   and return out.
     out = df.copy()
     out["hours_per_attachment"] = df['estimate_hours'] / df['attachments']
     out["long_queue"] = (df['queue_size'] >= 30).astype(int)

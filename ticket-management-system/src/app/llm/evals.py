@@ -22,16 +22,12 @@ def load_golden(path: Path = GOLDEN) -> list[dict]:
 
 def hit_rate(retriever: Retriever, golden: list[dict], k: int = 3) -> float:
     """Share of golden questions whose expected document is among the top k chunks."""
-    # TODO 5: hits = number of items where item["doc"] is the .doc of any chunk in retriever.search(item["question"], k=k)
-    #   return round(hits / len(golden), 3)
     hits = sum(any(c.doc == item["doc"] for c in retriever.search(item["question"], k=k)) for item in golden)
     return round(hits / len(golden), 3)
 
 
 def faithfulness(answer: str, context: list[Chunk]) -> float:
     """A cheap check: the share of the answer's content words that appear in the extracts. 1.0 = nothing new."""
-    # TODO 6: a = set(words(answer)); c = set of words(...) over every chunk's text
-    #   if a is empty, return 1.0; else return round(len(a & c) / len(a), 3)
     a = set(words(answer))
     c = {w for chunk in context for w in words(chunk.text)}
     return 1.0 if not a else round(len(a & c) / len(a), 3)

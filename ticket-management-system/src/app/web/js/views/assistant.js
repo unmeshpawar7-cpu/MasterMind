@@ -18,14 +18,14 @@ function answerCard(result) {
       ["Tools used", result.tools.length ? result.tools.join(", ") : "none"],
       ["Handbook sources", result.sources.length ? result.sources.join(", ") : "none"],
       ["Personal data removed", result.redacted.length ? result.redacted.join(", ") : "none"],
-      ["Model", `${result.route}${result.cached ? " (from the cache, no cost)" : ""}`],
+      ["Model", `${result.model}${result.cached ? " (from the cache, no cost)" : ""}`],
       ["Trace", `${result.trace_id} · prompt ${result.prompt_version}`],
     ]));
 }
 
 function askCard() {
   const button = h("button", { class: "primary", type: "submit" }, "Ask");
-  const question = h("textarea", { name: "question", maxlength: "1000", rows: "3", placeholder: EXAMPLES[0] });
+  const question = h("textarea", { name: "question", maxlength: "500", rows: "3", placeholder: EXAMPLES[0] });
   const output = h("div", { class: "assistant-output" });
   const form = h("form", { class: "form", novalidate: true },
     field("Your question", question, { wide: true,

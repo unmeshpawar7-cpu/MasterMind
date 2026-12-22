@@ -53,6 +53,8 @@ PostgreSQL (production) · PyJWT + PBKDF2 password hashes · pandas, Polars, Pan
 The UI is plain HTML, CSS and JavaScript modules, with no framework and no build step.
 Modules 16–21 add Streamlit, scikit-learn, MLflow (runs kept in a local `mlflow.db`), the Anthropic and OpenAI
 clients (used only when you pick a real model) and the MCP SDK.
+Modules 26–30 add Docker and Docker Compose (image, staging and release stacks), prometheus-client and the
+OpenTelemetry SDK.
 
 ## Prerequisites
 
@@ -99,7 +101,7 @@ only the database's accounts sign in, so a renamed training account does not com
 ## Database setup
 
 ```bash
-uv run alembic upgrade head          # create or update the schema (8 migrations; the last adds SLA targets)
+uv run alembic upgrade head          # create or update the schema (9 migrations; the last adds customers.priority)
 uv run python -m app.load            # load the 30 reference tickets (a reset; --force once the app holds its own data)
 uv run python -m app.seed            # accounts, categories and demo ticket details (safe to rerun)
 uv run python -m app.seed --fix-dates # only move future opened dates to the day each ticket was recorded
@@ -161,7 +163,8 @@ uv run --group e2e pytest e2e                             # 63 tests; E2E_BROWSE
 
 GitHub Actions runs all of this on every push to TEST1 or main ([.github/workflows/ci.yml](../.github/workflows/ci.yml)):
 lint, the suite on SQLite and on PostgreSQL 18, the browser tests in Chromium and Firefox, every course checker
-on a freshly built database, and the Module 21 checkpoint.
+on a freshly built database (the Module 26-29 checkers build the image and start the stacks there, with Docker),
+and the Module 21 checkpoint.
 
 The course's self-checkers, one per lab, run from the repository root. `check_pipeline` (Module 12) reads the
 kit's landing file: copy it in first with `mkdir -p data/landing && cp data/kit/tickets_api.csv data/landing/`.
@@ -172,14 +175,17 @@ uv run python check_api.py           # likewise check_models, check_loaders, che
                                      # check_transform, check_contract, check_ingest, check_pipeline,
                                      # check_access, check_ui, check_reasoning, check_model, check_llm
 uv run python review_v02.py          # the Module 13 Gate 2 pipeline review
-uv run python check_assistant.py     # Module 21 (written for this project: the course has no Module 21 kit)
+uv run python check_assistant.py     # Module 21 (the course kit's checker; signs in as vera: see the note below)
 uv run python checkpoint.py          # Module 21's eight scenarios against the live API
+uv run python check_spec.py          # Modules 22-25: check_spec, check_summary, check_change, check_capstone
+uv run python check_container.py     # Modules 26-29: check_container, check_cloud, check_obs, check_release (Docker)
+uv run python check_incident.py --who YOURNAME   # Module 30: your own timed incident and postmortem
 ```
 
-`check_eval.py` (Module 19) signs in with the course's training account `vera`. This app only accepts training
+`check_eval.py` (Module 19), `check_assistant.py` and `checkpoint.py` (Module 21) sign in with the course's training account `vera`. This app only accepts training
 accounts while the database holds nothing else, so run it on a scratch database:
 `DATABASE_URL=sqlite:///db/check_eval.db uv run alembic upgrade head`, then
-`DATABASE_URL=sqlite:///db/check_eval.db uv run python check_eval.py`.
+`DATABASE_URL=sqlite:///db/check_eval.db uv run python check_eval.py` (likewise for the other two).
 
 On Windows, set `PYTHONUTF8=1` first (`$env:PYTHONUTF8 = "1"` in PowerShell), because some checkers print `₹`.
 
@@ -232,6 +238,40 @@ uv run python -m app.llm.mcp_client               # Module 21: our read-only too
 - The problem card is [docs/problem-card.md](docs/problem-card.md); the Module 16 reading worksheet and the
   Module 17 activities are in `docs/`.
 
+## Modules 22–30: specs, agents, containers and operations
+
+```bash
+uv run python tools/spec_lint.py docs/api-spec-v1.md   # Module 22: are the acceptance criteria testable?
+uv run python tools/pack_task.py docs/tasks/T2-create.md > task-prompt.md   # one task as a prompt for an agent
+uv run python -m app.aging.cli --today 2027-03-20      # Module 24: the aging report (characterization tests pin it)
+uv run python -m app.notices.cli --today 2027-03-20 --dry-run   # Module 25: the notices batch (capstone, CR-31)
+docker build -t squad-app-api:dev . && docker compose up -d --wait   # Module 26: the app and PostgreSQL
+uv run python -m app.settings                          # Module 27: the settings for APP_ENV, secrets masked
+curl -s localhost:8000/metrics | grep http_requests_total   # Module 28: RED metrics by route
+uv run python tools/drift_report.py                    # Module 28: six weeks of drift (PSI)
+uv run python tools/release.py release --image squad-app-api:v1.1   # Module 29: blue-green with a canary
+uv run python tools/ct_pipeline.py                     # Module 29: champion and challenger
+uv run python tools/incident.py start --who YOURNAME   # Module 30: the solo incident (the clock runs)
+```
+
+- **Specs first (22-23):** `docs/api-spec-v1.md` and `docs/specs/summary.md` are the contracts; `tests/acceptance/`
+  holds one test per criterion; `docs/tasks/` holds agent-sized tasks; [AGENTS.md](AGENTS.md) tells coding agents how
+  this repository works. `GET /api/v1/tickets/summary` was built from its spec.
+- **Unfamiliar code (24-25):** the aging and notices packages come with discovery maps, impact notes, golden files
+  and change records in `docs/discovery/` and `docs/capstone/`. The capstone files are the kit's worked example
+  (CR-31): the capstone is individual, so each person writes their own brief, spec, notes and pull request record.
+- **Containers and cloud (26-27):** a two-stage, non-root image; Compose for db, migrate and api; a staging override
+  with secrets as files, a least-privilege database login and a private database network. `app/settings.py` refuses
+  unsafe staging and production settings.
+- **Observability (28):** every request logs one JSON line with its request ID and trace ID; `/metrics` serves
+  request counts and durations by route; two alerts with a runbook; a drift report and a monitoring plan.
+- **Releases (29):** a router for blue-green and canary releases with smoke tests, an expand-only migration
+  (`customers.priority`), a timed backup and restore drill, and a model registry with champion and challenger.
+- **Incidents (30):** the runbook, incident and postmortem templates, and the tools for the timed solo incident.
+  `check_incident.py` scores each person's own incident, so it is not run in CI.
+- Docker is needed for the live parts of Modules 26-30. Without it, those checkers report what they can and mark
+  the rest TODO; GitHub Actions runs them in full.
+
 ## Project layout
 
 ```text
@@ -241,12 +281,21 @@ src/app/api/        the API: app factory, v1, v2 routers, services, repositories
 src/app/web/        the browser UI
 src/app/ui/, ui/    the Streamlit UI's API client and screens (Module 16)
 src/app/ml/         features, training, tracking, evaluation and serving (Modules 18-19)
-src/app/llm/        retrieval, RAG, evals, tools, agent, guardrails, gateway, MCP (Modules 20-21)
+src/app/llm/        retrieval, RAG, evals, tools, agent, guardrails, gateway, tracing, MCP (Modules 20-21)
+src/app/aging/, src/app/notices/   the unfamiliar-code packages (Modules 24-25)
+src/app/settings.py, observability.py, router.py ...   environments, logs and metrics, releases (Modules 27-29)
+prompts/            the assistant's prompt versions (Module 21)
 data/history/, data/handbook/   the model's training history and the assistant's handbook
 migrations/         Alembic migrations
-tests/              pytest suites
+tests/              pytest suites; tests/acceptance/ holds one test per spec criterion (Modules 22-25)
+e2e/                browser tests
+docs/               specs, tasks, reviews, discovery notes, capstone, cloud, observability, release and incident records
+tools/              course tools: spec_lint, pack_task, map_code, release, backup, incident, drift reports ...
+Dockerfile, compose*.yaml, deploy/   the image, the dev, staging and release stacks, IAM policy and alerts (Modules 26-29)
+monitoring/, incidents/, models/registry.json   drift data, an incident log, the model registry (Modules 28-29)
 data/, sql/         course data sets and SQL files
 config/users.json   bootstrap accounts
+AGENTS.md           how coding agents work in this repository (Module 22)
 ```
 
 See [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) for the full tree.
