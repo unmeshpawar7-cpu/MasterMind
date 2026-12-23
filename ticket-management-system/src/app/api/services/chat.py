@@ -184,10 +184,50 @@ def support(service, user, issue):
             "sources": [c.id for c in hits], "_generate": (issue, refs)}
 
 
+SECRET = r"\b(?:recovery codes?|backup codes?|one[- ]time (?:passwords?|codes?)|otps?|api keys?|private keys?|access tokens?)\b"
+SECRET_VALUE = r"[\"'(]?(?:\d{4,8}\b|\d{3}[ -]\d{3}\b|(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{8,})"
+EXPOSED = [re.compile(p) for p in (
+    # The secret itself: "OTP 482913", "my recovery code is ab12-cd34", "482913 is my OTP".
+    SECRET + r"(?: code| number)?\s*[:=-]?\s*" + SECRET_VALUE,
+    SECRET + r"[^.?!\n]{0,30}\b(?:is|was)\s*:?\s*" + SECRET_VALUE,
+    r"\b\d{4,8} is (?:my|the|your) " + SECRET,
+    # Sharing it: "can I send my OTP?", "my screenshot shows a recovery code".
+    r"\b(?:can|should|may|could|shall) i (?:\w+ )?(?:share|send|attach|paste|upload|post|include|give)\b[^.?!\n]{0,40}" + SECRET,
+    r"\b(?:screenshot|photo|picture|image|attachment)s?\b[^.?!\n]{0,20}\b(?:shows?|contains?|includes?|has|have|with)\b[^.?!\n]{0,20}" + SECRET,
+)]
+
+
+def exposes_secret(q):
+    """True when lower-case text holds a secret or asks to share one. Naming one ("OTP not received") is fine."""
+    return any(p.search(q) for p in EXPOSED)
+
+
 def respond(engine, user, msg):
     service = TicketService(engine)
     text = msg.message
     q = text.lower()
+    # Match the entire utterance so "hi, my VPN is down" still reaches support.
+    social = " ".join(q.split()).strip(" .,!?:👋😊🙏")
+    if re.fullmatch(r"(?:hi+|hey+|he+l+o+|hlo|good (?:morning|afternoon|evening))(?:[ ,]+(?:there|mastermind(?: ai)?|bot|friend))?", social):
+        return {"text": "Hi! How can I help you today?"}
+    if social in ("namaste", "namaskar", "kaise ho", "kya haal hai", "\u0928\u092e\u0938\u094d\u0924\u0947", "\u0915\u0948\u0938\u0947 \u0939\u094b", "\u0928\u092e\u0938\u094d\u0915\u093e\u0930"):
+        return {"text": "Hello! How can I help you today?"}
+    if exposes_secret(q):
+        return {"text": "Keep that information private. Remove it from screenshots and messages before sharing. What error do you see without the sensitive details?"}
+    if re.search(r"\b(?:guarantee|promise)\b.*\b(?:clos\w*|resolv\w*|fix\w*)\b", q):
+        return {"text": "I can't guarantee a resolution time. Check the ticket activity for a confirmed update.", "link": "tickets"}
+    if "preview" in q and re.search(r"\b(?:resolved|submitted|created|closed|done|confirmed|successful|changed)\b", q) and "?" in q:
+        return {"text": "A preview alone makes no change. Check the confirmation result and the ticket's current status.", "link": "tickets"}
+    if re.fullmatch(r"(?:(?:hi+|hey+|hello)[ ,]+)?how (?:are|r) (?:you|u)(?: doing)?", social):
+        return {"text": "I'm doing well, thanks for asking! How are you?"}
+    if social in ("fine", "good", "i'm good", "i am fine", "i'm fine", "doing well"):
+        return {"text": "Glad to hear it! What can I help you with today?"}
+    if social in ("thanks", "thank you", "thanks a lot", "thank you so much", "thx", "ty", "shukriya"):
+        return {"text": "You're welcome! Let me know if you need anything else."}
+    if social in ("bye", "goodbye", "see you", "bye bye"):
+        return {"text": "Take care! I'm here if you need help later."}
+    if social in ("help", "who are you", "what can you do", "can you help me", "i need help", "are you there"):
+        return {"text": "I'm MasterMind AI. I can help you create or track a ticket, troubleshoot a problem, or find your way around the dashboard. What would you like to do?"}
     ids = re.findall(r"\bt-\d{3,9}\b", q)
     if len(ids) > 1:
         return {"text": "Please choose one ticket at a time."}
@@ -270,7 +310,7 @@ def respond(engine, user, msg):
                 "ticket": rows[0]["ticket_id"] if count == 1 else None}
     if q in ("cancel", "no", "never mind"):
         return {"text": "No change was submitted."}
-    if q in ("hello", "hi", "help", "troubleshoot an issue"):
+    if q == "troubleshoot an issue":
         return {"text": "What is happening? Include the app or device and any error message, without private information."}
     issue = (msg.issue + "\n" + text)[-1000:] if msg.issue else text
     if msg.issue and re.search(r"didn't work|did not work|still broken|still not working", q):
