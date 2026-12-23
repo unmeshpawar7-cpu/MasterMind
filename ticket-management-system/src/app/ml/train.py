@@ -24,7 +24,7 @@ def pick_champion(board: pd.DataFrame, rule_recall: float) -> str | None:
 
 
 def main(models_dir: Path = MODELS) -> dict:
-    """Given: the whole run, using your TODOs."""
+    """Train every candidate, log each run to MLflow and save the champion."""
     train, valid, _holdout = three_way_split(load_history())
     rule = scores(valid[LABEL], rule_baseline(valid))
     board, fitted = leaderboard(train, valid)

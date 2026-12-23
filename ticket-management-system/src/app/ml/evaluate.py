@@ -90,7 +90,7 @@ def fairness(model, holdout: pd.DataFrame) -> dict:
 
 
 def main(models_dir: Path = MODELS) -> dict:
-    """Given: the whole evaluation, using your TODOs. Saves models/final.joblib and models/evaluation.json."""
+    """Run the whole evaluation. Saves models/final.joblib and models/evaluation.json."""
     champion = joblib.load(models_dir / "champion.joblib")
     dev, holdout = development_rows()
     cv = time_cv(champion, dev)

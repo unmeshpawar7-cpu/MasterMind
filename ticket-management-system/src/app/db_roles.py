@@ -38,7 +38,7 @@ def main() -> int:
         print("APP_DB_PASSWORD (or APP_DB_PASSWORD_FILE) is not set")
         return 1
     if not GRANTS:
-        print("no GRANTS yet: the API's login would not be able to read anything (TODO 3)")
+        print("GRANTS is empty: the API's login would not be able to read anything")
         return 1
     engine = get_engine()
     if engine.dialect.name != "postgresql":

@@ -30,12 +30,6 @@ def reset_offset():
 def login_view():
     """Workflow step 1: log in. On success keep the token and user in session_state, then rerun."""
     st.title("Ticket triage")
-    # TODO 4 (Day 10): inside `with st.form("login"):` add
-    #   st.text_input("Username", key="username"), st.text_input("Password", type="password", key="password")
-    #   and submitted = st.form_submit_button("Log in", key="login_submit").
-    #   After the form, if submitted: try token = ApiClient().login(username, password);
-    #   st.session_state.token = token; st.session_state.user = username; st.rerun()
-    #   except UiError as error: st.error(str(error))
     with st.form("login"):
         username = st.text_input("Username", key="username")
         password = st.text_input("Password", type="password", key="password")
@@ -51,14 +45,6 @@ def login_view():
 
 def list_view():
     """Workflow step 2: browse a page at a time, filter by status."""
-    # TODO 5 (Day 10): status = st.selectbox("Status", ["all"] + STATUSES, key="status", on_change=reset_offset)
-    #   offset = st.session_state.get("offset", 0)
-    #   page = api().list_page(None if status == "all" else status, limit=PAGE, offset=offset)
-    #   st.dataframe(page["items"], hide_index=True, key="table")
-    #   st.caption(f"{offset + 1}-{offset + len(page['items'])} of {page['total']}") (or "Nothing found" when empty)
-    #   Two columns: a "Previous" button (key="prev", disabled when offset == 0) sets offset to
-    #   max(0, offset - PAGE); a "Next" button (key="next", disabled when page["next_offset"] is None)
-    #   sets offset to page["next_offset"]. After a click: st.rerun().
     status = st.selectbox("Status", ["all"] + STATUSES, key="status", on_change=reset_offset)
     offset = st.session_state.get("offset", 0)
     page = api().list_page(None if status == "all" else status, limit=PAGE, offset=offset)
@@ -81,11 +67,6 @@ def create_view(role: str):
     if role not in ("clerk", "admin"):
         st.info("Only clerks can create tickets.")
         return
-    # TODO 6 (Day 10): inside `with st.form("create"):` four inputs with keys "new_id", "new_party",
-    #   "new_num" (st.number_input, min_value=0) and "new_date" (st.date_input), a status selectbox
-    #   (key "new_status", STATUSES) and st.form_submit_button("Create", key="create_submit").
-    #   On submit: try row = api().create({ID: ..., PARTY: ..., NUM: ..., DATE: the date's .isoformat(),
-    #   "status": ...}); st.success(f"Created {row[ID]}") except UiError as error: st.error(str(error))
     with st.form("create"):
         new_id = st.text_input("ticket_id", key="new_id", placeholder="T-131")
         new_party = st.text_input("customer", key="new_party")
