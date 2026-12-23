@@ -1,0 +1,10 @@
+__pycache__/
+checkpoints/
+merged/
+adapter/
+*.tmp
+*.venv/
+cache/rejections.jsonl
+
+.ticketenv/
+ticketfit/

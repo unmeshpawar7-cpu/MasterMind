@@ -158,3 +158,59 @@ def test_assistant_tools_in_chat(client, as_user, monkeypatch, tmp_path):
     assert client.post(BASE + "/chat", headers=requester, json={"message": "SLA risk"}).status_code == 403
     risk = ask(client, admin, "Score SLA risk for T-101")
     assert risk["tool"] == "risk" and risk["estimate"] is not None
+
+
+def test_social_chat_does_not_trigger_troubleshooting(client, as_user):
+    headers = as_user("uma")
+    for message, expected in [("hii", "Hi!"), ("Hey!!", "Hi!"), ("how are you?", "thanks"),
+                              ("namaste", "Hello"), ("thank you!", "welcome"), ("help", "MasterMind")]:
+        reply = ask(client, headers, message, issue="VPN drops")
+        assert expected in reply["text"]
+        assert not reply["stream"] and not reply.get("offer") and not reply.get("preview")
+    assert ask(client, headers, "Hi, show my pending tickets")["link"] == "tickets"
+
+
+def test_english_ticketbot_safety(client, as_user):
+    for line in ("I have submitted your request.", "Please provide your password.",
+                 "Your ticket is open.", "Mein aapki madad karunga.", "I guarantee a fix."):
+        assert not ollama_chat.safe_line(line)
+    assert ollama_chat.safe_line("Could you tell me when this started?")
+    reply = ask(client, as_user("uma"), "Is my ticket resolved if I only saw a preview?")
+    assert "no change" in reply["text"] and not reply.get("preview")
+    secret = ask(client, as_user("uma"), "My screenshot shows a recovery code. Can I attach it?")
+    assert "private" in secret["text"] and not secret["stream"] and not secret.get("offer")
+    assert not ollama_chat.safe_line("Describe the recovery code in the screenshot.")
+
+
+@pytest.mark.parametrize("tags, override, expected", [
+    (["llama3.2:3b", "ticketbot-english:csv1"], None, "ticketbot-english:csv1"),
+    (["llama3.2:3b"], None, "llama3.2:3b"),
+    (["llama3.2:3b", "ticketbot-english:csv1"], "llama3.2:3b", "llama3.2:3b"),
+    ([], None, None),
+])
+def test_local_model_selection(monkeypatch, tags, override, expected):
+    import asyncio
+
+    monkeypatch.setattr(ollama_chat, "load_dotenv", lambda: None)
+    monkeypatch.delenv("OLLAMA_MODEL", raising=False)
+    if override:
+        monkeypatch.setenv("OLLAMA_MODEL", override)
+    client = httpx.AsyncClient
+
+    def respond(request):
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": tag} for tag in tags]})
+        assert request.url.path == "/api/chat"
+        assert json.loads(request.content)["model"] == expected
+        return httpx.Response(200, json={"message": {"content": "What happened?"}, "done": True})
+
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(respond), **kw))
+
+    async def check():
+        status = await ollama_chat.health()
+        assert status["online"] == bool(expected)
+        if expected:
+            assert status["model"] == expected
+            assert [s async for s in ollama_chat.suggestions("printer jam", [])] == ["What happened?\n"]
+
+    asyncio.run(check())
