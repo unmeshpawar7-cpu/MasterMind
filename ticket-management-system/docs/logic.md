@@ -1,13 +1,13 @@
 # How the system works
 
 This document explains the logic of the Ticket Management System as it is implemented: for each feature, the
-source files, functions and tables that carry it. Setup and commands are in [README.md](README.md). The reference
+source files, functions and tables that carry it. Setup and commands are in [../README.md](../README.md). The reference
 pages go deeper on one topic each:
-- [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md): the full folder tree and the security design
-- [DATABASE_DESIGN.md](DATABASE_DESIGN.md): every column and index
-- [API_DOCUMENTATION.md](API_DOCUMENTATION.md): every endpoint
-- [PIPELINE_DOCUMENTATION.md](PIPELINE_DOCUMENTATION.md): running the pipeline
-- [DATA_CONTRACTS.md](DATA_CONTRACTS.md): the feed rules
+- [architecture.md](architecture.md): the full folder tree and the security design
+- [database.md](database.md): every column and index
+- [api.md](api.md): every endpoint
+- [pipeline.md](pipeline.md): running the pipeline
+- [data-contracts.md](data-contracts.md): the feed rules
 
 All paths below are under `src/app/` unless they start with another folder.
 
@@ -67,9 +67,10 @@ ticket-management-system/
 │   ├── schema.py            every table; Alembic compares migrations against it
 │   ├── models.py ... pipeline.py   the course modules 3-12, kept as each checker expects
 │   └── seed.py              accounts, categories and demo content for development
-├── migrations/versions/     7 Alembic revisions
+├── migrations/versions/     one Alembic revision per schema change
 ├── tests/                   pytest suite (SQLite by default, PostgreSQL with TEST_DATABASE_URL)
-├── check_*.py, review_v02.py   the course self-checkers, unmodified
+├── checks/                  the course self-checkers
+├── docs/                    this file and the other reference docs; docs/course/ holds the course records
 ├── contracts/tickets.md     the agreed data contract
 └── data/                    sample sources; landing/, stage/, quarantine/ are generated and ignored by Git
 ```
@@ -80,7 +81,7 @@ ticket-management-system/
 | --- | --- | --- |
 | 3 Values and control flow | `models.py` (`Ticket`, `parse_ticket`, `load_all`), `sample_data.py` | the first record type and its validation |
 | 4 Functions, files | `loaders.py` (CSV and JSON loaders), `cli.py` | `app.load` reads the reference data file through it |
-| 5 Testing | `tests/`, `check_tests.py` | the pytest suite and its fixtures (`tests/conftest.py`) |
+| 5 Testing | `tests/`, `checks/check_tests.py` | the pytest suite and its fixtures (`tests/conftest.py`) |
 | 6 SQL | `db.py`, `query.py`, `sql/*.sql`; GROUP BY counts in `api/repositories/tickets.py` | dashboard counts |
 | 7 Data modelling, migrations | `schema.py`, `database.py`, `load.py`, `plan.py`, `migrations/` | the tables, keys and CHECK rules; the reference load; every schema change |
 | 8 Joins, reconciliation | `reconcile.py`, `load_sources.py`, `sql.py`, `sql/recon/` | customer-name matching in the pipeline |
@@ -88,7 +89,7 @@ ticket-management-system/
 | 10 Contracts, quality | `contract.py`, `dq.py`, `ingest.py`, `contracts/tickets.md` | the row contract, table contract and quality gate of the pipeline |
 | 11 Ingestion | `sources.py` (inbox manifest, API client with retries and watermark), `pull.py`, `tools/mock_api.py` | landing files and API extracts that the pipeline reads; file checksums |
 | 12 Rerunnable pipelines | `pipeline.py` | the upserts the pipeline loads with; the checkpoint and recovery pattern |
-| 13 Gate 2 | `review_v02.py` | review of the pipeline's reruns, recovery and Git hygiene |
+| 13 Gate 2 | `checks/review_v02.py` | review of the pipeline's reruns, recovery and Git hygiene |
 | 14 HTTP API | `api/v1.py`, `api/main.py`, `api/errors.py` | the v1 API and the error format used by v2 |
 | 15 Persistence, access | `api/security.py`, `api/repository.py`, `api/services/login_limiter.py` | tokens, roles, password hashing, login limiting |
 | 16 UI integration | `ui/client.py`, `ui/streamlit_app.py`, CORS in `api/main.py` | a second client of v1; browser apps on other origins |
@@ -107,7 +108,7 @@ ticket-management-system/
 | 29 Release, rollback | `router.py`, `release_plan.py`, `recovery.py`, `registry.py`, `challenger.py`, `compose.release.yaml`, `tools/release.py`, `tools/backup.py` | blue-green and canary releases, the `customers.priority` expand migration, backup drills, model releases |
 | 30 Incidents | `docs/observability/runbook.md`, `docs/incidents/`, `tools/incident.py`, `tools/drift_incident.py` | the runbook and the solo incident and postmortem each person does |
 
-The full mapping, with the course's own requirements, is in [PROJECT_GAP_ANALYSIS.md](PROJECT_GAP_ANALYSIS.md).
+The full mapping, with the course's own requirements, is in [course/gap-analysis.md](course/gap-analysis.md).
 
 ## 4. Users, roles and permissions
 
@@ -337,7 +338,7 @@ Failures and resume:
 
 Each step saves the run row (`Run.save` → `store.update_run`) in its own short transaction, so a failed load still
 leaves an accurate run record. The one exception is the load's own result, which is saved inside the load transaction. The fields are listed in
-[PIPELINE_DOCUMENTATION.md](PIPELINE_DOCUMENTATION.md#5-what-each-run-records).
+[pipeline.md](pipeline.md#5-what-each-run-records).
 
 ## 9. Dashboard calculations
 
@@ -345,7 +346,7 @@ The dashboard makes two calls, `GET /dashboard` and `GET /dashboard/analytics` (
 parallel, and repeats them every minute while the page is shown (`web/js/views/dashboard.js`).
 
 **One vocabulary for numbers and lists** (`api/ticket_facts.py`):
-- The ticket list's parameters (section 3 of API_DOCUMENTATION.md) describe every dashboard number.
+- The ticket list's parameters (section 3 of api.md) describe every dashboard number.
 - `fetch()` reads each visible ticket once with what its history says: latest and first move into resolved or closed,
   first comment by someone other than the reporter, last comment's author.
 - `matches(fact, query)` decides every parameter. The dashboard counts with it, and the list uses it for the
@@ -424,8 +425,8 @@ The pytest suite is in `tests/`. Each test gets a fresh database with the 30 cou
 
 Other checks:
 - The same suite runs on PostgreSQL with `TEST_DATABASE_URL`.
-- The course checkers (`check_*.py`, `review_v02.py`) run unmodified from the repository root.
-- The UI was exercised with a scripted Edge browser (outside the repository; see [MODULE_IMPLEMENTATION_PLAN.md](MODULE_IMPLEMENTATION_PLAN.md#6-verification-evidence)).
+- The course checkers (`checks/check_*.py`, `checks/review_v02.py`) run unmodified from the repository root.
+- The UI was exercised with a scripted Edge browser (outside the repository; see [course/module-implementation-plan.md](course/module-implementation-plan.md#6-verification-evidence)).
 
 ## 12. Model scoring and the assistant (Modules 16–21)
 

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/unmeshpawar7-cpu/MasterMind/actions/workflows/ci.yml/badge.svg?branch=TEST1)](https://github.com/unmeshpawar7-cpu/MasterMind/actions/workflows/ci.yml)
 
-A support ticket triage and management system, built by following Modules 3 to 21 of the
+A support ticket triage and management system, built by following Modules 3 to 30 of the
 *Zero to Production* programme. It has these parts, sharing one database:
 
 - **A data layer** that loads, cleans, validates, ingests and reconciles helpdesk tickets (Modules 3–13),
@@ -20,14 +20,15 @@ A support ticket triage and management system, built by following Modules 3 to 2
 
 | Document | Contents |
 | --- | --- |
-| [MODULE_IMPLEMENTATION_PLAN.md](MODULE_IMPLEMENTATION_PLAN.md) | What each module contributes, decisions on unclear requirements, verification evidence |
-| [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) | Stack, layers, folder structure, security design |
-| [DATABASE_DESIGN.md](DATABASE_DESIGN.md) | Tables, keys, rules, indexes, migrations, seed data |
-| [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Every endpoint, roles, request and response shapes |
-| [LOGIC.md](LOGIC.md) | How every feature works, with its files, functions and tables |
-| [PIPELINE_DOCUMENTATION.md](PIPELINE_DOCUMENTATION.md) | Running, monitoring and recovering the ticket pipeline |
-| [DATA_CONTRACTS.md](DATA_CONTRACTS.md) | The feed rules as enforced: contract, duplicates, business rules, quality gate |
-| [PROJECT_GAP_ANALYSIS.md](PROJECT_GAP_ANALYSIS.md) | Course requirements against this project, gaps found and how they were closed |
+| [docs/architecture.md](docs/architecture.md) | Stack, layers, folder structure, security design |
+| [docs/logic.md](docs/logic.md) | How every feature works, with its files, functions and tables |
+| [docs/api.md](docs/api.md) | Every endpoint, roles, request and response shapes |
+| [docs/database.md](docs/database.md) | Tables, keys, rules, indexes, migrations, seed data |
+| [docs/pipeline.md](docs/pipeline.md) | Running, monitoring and recovering the ticket pipeline |
+| [docs/data-contracts.md](docs/data-contracts.md) | The feed rules as enforced: contract, duplicates, business rules, quality gate |
+| [docs/mastermind-ai.md](docs/mastermind-ai.md) | The MasterMind AI chat: local Ollama setup and what it can do |
+| [docs/course/](docs/course/) | Course records: the module-by-module plan, the gap analysis and the worksheets |
+| [AGENTS.md](AGENTS.md) | Commands, conventions and boundaries for contributors and coding agents |
 
 ## Features
 
@@ -152,7 +153,7 @@ New requester accounts can be registered from the sign-in page. To add a bootstr
 ## Running the tests
 
 ```bash
-uv run pytest                        # 259 tests: course safety net, API, security, pipeline, UI wiring, model, assistant
+uv run pytest                        # course safety net, API, security, pipeline, UI wiring, model, assistant
 ```
 
 To run the same suite on PostgreSQL, point it at an **empty, disposable** database; it is wiped for every test:
@@ -163,12 +164,12 @@ TEST_DATABASE_URL=postgresql://postgres@localhost:5432/tickets_test uv run pytes
 
 Browser tests drive the web UI in a real browser against a live server on a scratch database: every screen,
 the dashboard figures and filters against the API, role limits, raising a ticket, phone width, and an axe-core
-accessibility scan of all 12 screens (no findings at any level is the pass mark). They live in `e2e/`, outside
+accessibility scan of every screen (no findings at any level is the pass mark). They live in `e2e/`, outside
 `tests/`, so the course's `check_tests` stays browser-free:
 
 ```bash
 uv run --group e2e playwright install chromium firefox    # once
-uv run --group e2e pytest e2e                             # 63 tests; E2E_BROWSER=firefox for Firefox
+uv run --group e2e pytest e2e                             # E2E_BROWSER=firefox for Firefox
 ```
 
 GitHub Actions runs all of this on every push to TEST1 or main ([.github/workflows/ci.yml](../.github/workflows/ci.yml)):
@@ -176,26 +177,14 @@ lint, the suite on SQLite and on PostgreSQL 18, the browser tests in Chromium an
 on a freshly built database (the Module 26-29 checkers build the image and start the stacks there, with Docker),
 and the Module 21 checkpoint.
 
-The course's self-checkers, one per lab, run from the repository root. `check_pipeline` (Module 12) reads the
-kit's landing file: copy it in first with `mkdir -p data/landing && cp data/kit/tickets_api.csv data/landing/`.
+The course's self-checkers, one per lab, live in `checks/` and run from this folder:
 
 ```bash
-uv run python check_api.py           # likewise check_models, check_loaders, check_tests, check_sql,
-                                     # check_schema, check_migrations, check_recon, check_clean,
-                                     # check_transform, check_contract, check_ingest, check_pipeline,
-                                     # check_access, check_ui, check_reasoning, check_model, check_llm
-uv run python review_v02.py          # the Module 13 Gate 2 pipeline review
-uv run python check_assistant.py     # Module 21 (the course kit's checker; signs in as vera: see the note below)
-uv run python checkpoint.py          # Module 21's eight scenarios against the live API
-uv run python check_spec.py          # Modules 22-25: check_spec, check_summary, check_change, check_capstone
-uv run python check_container.py     # Modules 26-29: check_container, check_cloud, check_obs, check_release (Docker)
-uv run python check_incident.py --who YOURNAME   # Module 30: your own timed incident and postmortem
+uv run python checks/check_api.py    # any one checker
+uv run python checks/checkpoint.py   # Module 21's eight scenarios against the live API
 ```
 
-`check_eval.py` (Module 19), `check_assistant.py` and `checkpoint.py` (Module 21) sign in with the course's training account `vera`. This app only accepts training
-accounts while the database holds nothing else, so run it on a scratch database:
-`DATABASE_URL=sqlite:///db/check_eval.db uv run alembic upgrade head`, then
-`DATABASE_URL=sqlite:///db/check_eval.db uv run python check_eval.py` (likewise for the other two).
+[checks/README.md](checks/README.md) lists them all, with the ones that need Docker, a landing file or a scratch database.
 
 On Windows, set `PYTHONUTF8=1` first (`$env:PYTHONUTF8 = "1"` in PowerShell), because some checkers print `₹`.
 
@@ -213,7 +202,7 @@ On Windows, set `PYTHONUTF8=1` first (`$env:PYTHONUTF8 = "1"` in PowerShell), be
 | 12 | `uv run python -m app.pipeline backfill --start 2026-12-14 --end 2026-12-16` | Upserts landed changes into `tickets`; safe to rerun |
 
 The pipeline reads `data/landing/tickets_api.csv`. Landing data is not committed, so on a fresh checkout
-copy the course's landing file first: `cp data/fixtures/tickets_api_landing.csv data/landing/tickets_api.csv`.
+copy the course's landing file first: `mkdir -p data/landing && cp data/kit/tickets_api.csv data/landing/`.
 
 ## The ticket pipeline
 
@@ -224,7 +213,7 @@ uv run python -m app.etl show 1                                     # counts, lo
 uv run python -m app.etl resume 1                                   # continue a failed run
 ```
 
-Admins can do the same from **Pipeline** in the UI. See [PIPELINE_DOCUMENTATION.md](PIPELINE_DOCUMENTATION.md).
+Admins can do the same from **Pipeline** in the UI. See [docs/pipeline.md](docs/pipeline.md).
 
 ## Modules 16–21: UI client, model and assistant
 
@@ -278,37 +267,46 @@ uv run python tools/incident.py start --who YOURNAME   # Module 30: the solo inc
 - **Releases (29):** a router for blue-green and canary releases with smoke tests, an expand-only migration
   (`customers.priority`), a timed backup and restore drill, and a model registry with champion and challenger.
 - **Incidents (30):** the runbook, incident and postmortem templates, and the tools for the timed solo incident.
-  `check_incident.py` scores each person's own incident, so it is not run in CI.
+  `checks/check_incident.py` scores each person's own incident, so it is not run in CI.
 - Docker is needed for the live parts of Modules 26-30. Without it, those checkers report what they can and mark
   the rest TODO; GitHub Actions runs them in full.
 
 ## Project layout
 
 ```text
-src/app/            the Python package: data layer, schema, seed
-src/app/etl/        the ticket pipeline: stages, run store, runner
-src/app/api/        the API: app factory, v1, v2 routers, services, repositories, security
-src/app/web/        the browser UI
-src/app/ui/, ui/    the Streamlit UI's API client and screens (Module 16)
-src/app/ml/         features, training, tracking, evaluation and serving (Modules 18-19)
-src/app/llm/        retrieval, RAG, evals, tools, agent, guardrails, gateway, tracing, MCP (Modules 20-21)
-src/app/aging/, src/app/notices/   the unfamiliar-code packages (Modules 24-25)
-src/app/settings.py, observability.py, router.py ...   environments, logs and metrics, releases (Modules 27-29)
-prompts/            the assistant's prompt versions (Module 21)
-data/history/, data/handbook/   the model's training history and the assistant's handbook
-migrations/         Alembic migrations
-tests/              pytest suites; tests/acceptance/ holds one test per spec criterion (Modules 22-25)
-e2e/                browser tests
-docs/               specs, tasks, reviews, discovery notes, capstone, cloud, observability, release and incident records
-tools/              course tools: spec_lint, pack_task, map_code, release, backup, incident, drift reports ...
-Dockerfile, compose*.yaml, deploy/   the image, the dev, staging and release stacks, IAM policy and alerts (Modules 26-29)
-monitoring/, incidents/, models/registry.json   drift data, an incident log, the model registry (Modules 28-29)
-data/, sql/         course data sets and SQL files
-config/users.json   bootstrap accounts
-AGENTS.md           how coding agents work in this repository (Module 22)
+ticket-management-system/
+├── src/app/            the Python package
+│   ├── api/            the REST API: app factory, v1, v2 routers, services, repositories, security, portal
+│   ├── web/            the browser UI: index.html, css/, js/ (js/views/ holds one module per screen)
+│   ├── etl/            the ticket pipeline: stages, run store, runner
+│   ├── ml/             the SLA-risk model: features, training, evaluation, serving
+│   ├── llm/            the assistant: retrieval, tools, agent, guardrails, gateway, MCP, Ollama chat
+│   ├── aging/, notices/   the aging report and the notices batch
+│   ├── ui/             the Streamlit UI's API client
+│   └── *.py            schema, database, settings, seed and the data layer
+├── ui/                 the Streamlit screens
+├── migrations/         Alembic migrations, one file per schema change
+├── tests/              pytest: unit and API tests, plus acceptance/, characterization/, capstone/, cloud/, obs/, release/
+├── e2e/                browser tests (Playwright and axe-core)
+├── checks/             the course's self-checkers
+├── tools/              command-line tools: mock API, linters, backup, release, incident and drift reports
+├── docs/               reference docs, specs, tasks, runbook, release and incident records, course records
+├── config/             bootstrap accounts (users.json)
+├── contracts/          the data contract with the helpdesk export
+├── data/               sample data sets, the assistant's handbook, the model's training history
+├── sql/                SQL questions, reconciliation and transformation queries
+├── prompts/            the assistant's prompt versions
+├── models/             the model registry (trained models are generated and not committed)
+├── monitoring/, incidents/   drift data and an example incident log
+├── deploy/             IAM policy and alert rules
+├── Dockerfile, compose*.yaml   the image; the dev, staging and release stacks
+└── pyproject.toml, uv.lock, alembic.ini, .env.example   project definition and settings
 ```
 
-See [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) for the full tree.
+Most modules directly under `src/app/` keep the names the course's checkers, `compose.yaml` and CI call them by
+(`app.load`, `app.pipeline`, `app.router` ...), so renaming or moving one breaks those contracts.
+
+See [docs/architecture.md](docs/architecture.md) for the full tree.
 
 ## Known limitations
 
@@ -319,8 +317,7 @@ See [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md) for the full tree.
   activity log; changes made by the ticket pipeline (`app.etl`) are.
 - Pipeline runs started from the UI run inside the request, with no file-size limit: fine for the course's feeds,
   not for large files (100,000 rows take about 3 s and peak at about 195 MB of memory). Loads of simultaneous runs take turns. See
-  [PROJECT_GAP_ANALYSIS.md](PROJECT_GAP_ANALYSIS.md#5-decisions-and-remaining-limits).
-- The app uses one light theme; it does not follow the operating system's dark mode.
+  [docs/course/gap-analysis.md](docs/course/gap-analysis.md#5-decisions-and-remaining-limits).
 - The assistant's cache, daily spend and p95 latency live in the server process: they reset on restart and are
   not shared between several server processes. Guardrails are pattern checks: they stop common attacks, not all.
 

@@ -1,7 +1,7 @@
 # Pipeline documentation
 
 How to run, watch and recover the ticket data pipeline (`app.etl`). The rules it applies are in
-[DATA_CONTRACTS.md](DATA_CONTRACTS.md); how the code works is in [LOGIC.md](LOGIC.md#8-the-data-pipeline).
+[data-contracts.md](data-contracts.md); how the code works is in [logic.md](logic.md#8-the-data-pipeline).
 
 ## 1. What it does
 
@@ -43,7 +43,7 @@ To fetch fresh API data first, use the course commands: `uv run python -m app.pu
 `data/landing/tickets_api.csv` (it needs a running server, `API_BASE_URL` and `API_TOKEN` in `.env`).
 
 The same runs can be started and watched in the web UI (**Pipeline**, admins only) or through the API
-(`/api/v2/pipeline`, see [API_DOCUMENTATION.md](API_DOCUMENTATION.md#7-data-pipeline-apiv2pipeline)).
+(`/api/v2/pipeline`, see [api.md](api.md#7-data-pipeline-apiv2pipeline)).
 From the UI and the API only files in `data/inbox`, `data/landing`, `data/raw`, `data/api`, plus
 `data/tickets.csv` and `data/tickets.json`, can be run.
 

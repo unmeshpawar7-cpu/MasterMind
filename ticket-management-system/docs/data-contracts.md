@@ -2,8 +2,8 @@
 
 The rules a ticket feed must meet before it reaches the ticket system, as the code applies them.
 The agreed, human version of the contract (parties, delivery, change process) is
-[contracts/tickets.md](contracts/tickets.md); this page adds how each rule is enforced and what the pipeline
-records when one is broken. Operating the pipeline is covered in [PIPELINE_DOCUMENTATION.md](PIPELINE_DOCUMENTATION.md).
+[../contracts/tickets.md](../contracts/tickets.md); this page adds how each rule is enforced and what the pipeline
+records when one is broken. Operating the pipeline is covered in [pipeline.md](pipeline.md).
 
 ## 1. Accepted source formats
 

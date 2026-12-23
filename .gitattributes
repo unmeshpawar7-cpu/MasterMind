@@ -1,0 +1,2 @@
+# The pipeline and its checkers compare SHA-256 checksums of the data files, so CSVs keep LF on every system.
+*.csv text eol=lf

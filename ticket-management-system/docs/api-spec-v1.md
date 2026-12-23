@@ -46,7 +46,7 @@ Version 1 never removes or renames a field, and never changes a field's meaning.
 ## Out of scope (version 1)
 
 - Deleting a ticket: version 1 has no DELETE; a status change is enough. Version 2 (`/api/v2`) deletes, for admins.
-- Logins and roles are not part of this resource contract: Module 15 added them (spec v1.1), and API_DOCUMENTATION.md lists who may call what.
+- Logins and roles are not part of this resource contract: Module 15 added them (spec v1.1), and docs/api.md lists who may call what.
 - Sorting by anything but the ID, and searching by `customer`: version 2's ticket list does both.
 
 ## Open questions

@@ -41,8 +41,6 @@ FIRST_RESPONSE = (("under_1h", "Under 1 hour", 0, 3_600), ("1_4h", "1 to 4 hours
                   ("none", "No response yet", None, None))
 COMPLEX = frozenset({"sla", "waiting_on_me", "resolved_from", "resolved_to", "backlog_on", "first_response",
                      "resolved_in_app"})
-LIST_KEYS = frozenset({"status", "priority", "category_id", "assignee", "customer_id", "open_only", "mine", "q",
-                       "created_from", "created_to", "opened_from", "opened_to"}) | COMPLEX
 
 
 def local_day(moment: datetime) -> date:

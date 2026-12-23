@@ -4,9 +4,9 @@ import os,sys
 from pathlib import Path
 os.environ.pop("TEST_DATABASE_URL",None)
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"ticket-management-system"/"tests"))
-from conftest import engine,client,as_user
+from conftest import engine,client,as_user  # noqa: E402,F401 (pytest fixtures)
 
-def test_csv_model(client,as_user):
+def test_csv_model(client,as_user):  # noqa: F811
     headers=as_user("uma")
     base="/api/v1/assistant"
     status=client.get(base+"/health",headers=headers).json()

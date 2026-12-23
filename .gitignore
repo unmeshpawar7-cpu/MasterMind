@@ -1,0 +1,20 @@
+# Shared by every folder; ticket-management-system/ and ai_training/ add their own generated files.
+
+# Secrets and local settings: never commit these
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+~$*

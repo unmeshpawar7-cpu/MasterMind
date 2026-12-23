@@ -18,8 +18,8 @@ SQLite (db/dev.db) in development, PostgreSQL in staging and production. The sch
 - All tests: `uv run pytest -q` (on PostgreSQL: set `TEST_DATABASE_URL`)
 - Acceptance tests for API v1: `uv run pytest tests/acceptance -v`
 - Browser tests: `uv run --group e2e pytest e2e -q`
-- Lint: `uvx ruff check --select F,E711,E712,E9 src tests e2e`
-- Check the spec, tasks and this file: `uv run python check_spec.py` (every module has its own `check_*.py`)
+- Lint: `uvx ruff check --select F,E711,E712,E9 src tests e2e tools ui migrations`
+- Check the spec, tasks and this file: `uv run python checks/check_spec.py` (every module has its own `checks/check_*.py`)
 - Lint the acceptance criteria: `uv run python tools/spec_lint.py docs/api-spec-v1.md`
 - Pack one task as a prompt for an agent: `uv run python tools/pack_task.py docs/tasks/T2-create.md`
 - Run the app: `uv run uvicorn app.api.main:app --reload`, then open <http://127.0.0.1:8000/app/>
@@ -30,8 +30,9 @@ SQLite (db/dev.db) in development, PostgreSQL in staging and production. The sch
 - src/app/api/services/ (business rules) and src/app/api/repositories/ (SQL): a v2 request goes router → service → repository
 - src/app/web/: the browser UI; src/app/etl/: the data pipeline; src/app/ml/ and src/app/llm/: the SLA model and the assistant
 - src/app/schema.py: every table; migrations/versions/: one Alembic file per schema change
+- docs/: reference docs (architecture.md, logic.md, api.md, database.md, pipeline.md); docs/course/: course records
 - docs/api-spec-v1.md: the version 1 contract; docs/specs/: feature specs; docs/tasks/: one file per task
-- tests/: unit and API tests; tests/acceptance/: one test per acceptance criterion; e2e/: browser tests
+- tests/: unit and API tests; tests/acceptance/: one test per acceptance criterion; e2e/: browser tests; checks/: the course's checkers
 - Dockerfile, compose*.yaml: containers, staging and releases (Modules 26-29); docs/observability/runbook.md: incidents
 
 ## Conventions
@@ -46,7 +47,7 @@ SQLite (db/dev.db) in development, PostgreSQL in staging and production. The sch
 
 ## Boundaries
 
-- Never edit docs/api-spec-v1.md, tests/acceptance/ or any check_*.py to make a test pass: ask the squad instead.
+- Never edit docs/api-spec-v1.md, tests/acceptance/ or any check_*.py in checks/ to make a test pass: ask the squad instead.
 - Never add an endpoint, field or package that the spec or the task does not ask for.
 - Never commit .env, secrets/, keys, passwords, databases or data exports.
 - Never let a test or a tool write to db/dev.db: tests use a temporary database.

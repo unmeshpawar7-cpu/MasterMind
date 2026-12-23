@@ -33,10 +33,6 @@ def state(status: str, priority: str, created_at: datetime, now: datetime, targe
     return "on_track"
 
 
-def deadline(priority: str, created_at: datetime, targets: dict[str, float]) -> datetime:
-    return created_at + timedelta(hours=targets[priority])
-
-
 def load_targets(conn: Connection) -> dict[str, float]:
     """The target hours per priority: the stored ones, with the defaults for any priority not stored."""
     stored = dict(conn.execute(select(sla_targets.c.priority, sla_targets.c.target_hours)).all())

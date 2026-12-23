@@ -1,10 +1,10 @@
 # Project gap analysis
 
 A comparison of the Zero to Production course (Modules 3 to 15, ticket variant) with this repository, the gaps
-found on 18 December 2026, and how each was closed. How the result works is in [LOGIC.md](LOGIC.md).
+found on 18 December 2026, and how each was closed. How the result works is in [../logic.md](../logic.md).
 
 **Reference used.** The course kits from the reference repository (https://github.com/surendrapanpaliya/zero_to_production),
-ticket app only, were kept in `zero_to_production-main/` until commit `2f9c6d5` and are still in the Git history. Module 3's kit (`models.py`, `sample_data.py`, `check_models.py`) came from the
+ticket app only, were kept in `zero_to_production-main/` until commit `2f9c6d5` and are still in the Git history. Module 3's kit (`models.py`, `sample_data.py`, `checks/check_models.py`) came from the
 same download. Each module's README and its solution code were compared with this project. The checkers ship with
 the kits, and they were run unmodified.
 
@@ -33,7 +33,7 @@ the kits, and they were run unmodified.
 | 21 LLM deployment | tools, agent, MCP, guardrails, gateway, traces, live endpoint | `llm/`, `api/assistant.py` | check_assistant 7/7, checkpoint 8/8 (no course kit: written here) | met with the offline stand-in |
 
 Checker scores are from the final run recorded in
-[MODULE_IMPLEMENTATION_PLAN.md](MODULE_IMPLEMENTATION_PLAN.md#6-verification-evidence).
+[module-implementation-plan.md](module-implementation-plan.md#6-verification-evidence).
 
 ## 2. Gaps found
 
@@ -100,7 +100,7 @@ A code review on 18 December 2026 found nine defects. All were fixed and covered
 
 ## 5. Decisions and remaining limits
 
-- **Feed thresholds**: the contract's 25-row minimum and 24-hour freshness are for the daily batch. Small incremental feeds are gated on completeness, validity and uniqueness only unless `--strict` is used. See [DATA_CONTRACTS.md](DATA_CONTRACTS.md#6-table-rules-and-the-quality-gate-appcontracttickettable-with-pandera-appdq-module-10).
+- **Feed thresholds**: the contract's 25-row minimum and 24-hour freshness are for the daily batch. Small incremental feeds are gated on completeness, validity and uniqueness only unless `--strict` is used. See [../data-contracts.md](../data-contracts.md#6-table-rules-and-the-quality-gate-appcontracttickettable-with-pandera-appdq-module-10).
 - **Future dates**: no "opened after export" rule was added. The contract window allows `opened_on` up to 2028, and the course data uses dates in 2027.
 - **Runs are synchronous**: a run started from the UI finishes within the request. This suits the course data, which is at most a few hundred rows; larger feeds should run from the command line or a scheduler.
 - **Loads take turns**: two runs can start at once, but each load takes a lock first, so the second compares against the first one's result and nothing is inserted or logged twice (`test_two_runs_at_once_load_one_after_the_other`). On SQLite the wait is limited by the 5 s busy timeout.

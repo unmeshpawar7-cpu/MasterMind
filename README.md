@@ -7,6 +7,7 @@ predictive model and an LLM assistant.
 | Folder | What is in it |
 | --- | --- |
 | [ticket-management-system/](ticket-management-system/) | The application: support portal, web app, REST API, data pipeline, Streamlit UI, SLA-risk model, assistant and MasterMind AI chat |
+| [ai_training/](ai_training/) | Scripts and weights that build the optional `ticketbot-english` chat model for Ollama |
 | [presentation/](presentation/) | The competition deck (PowerPoint) |
 
 ## Start here
@@ -52,11 +53,11 @@ is a set of modules, and each left something you can open or run in this reposit
 
 | Stage | Modules | What we built | See it |
 | --- | --- | --- | --- |
-| **1. Write code that works** | 3-5 | Ticket models, file loaders that log bad rows, a daily digest, and a test suite that catches planted bugs | `uv run pytest`; `check_tests.py` |
-| **2. Store data properly** | 6-8 | SQL questions, a schema with keys and indexes, Alembic migrations, joins that reconcile work logs with tickets | [DATABASE_DESIGN.md](ticket-management-system/DATABASE_DESIGN.md); `uv run alembic upgrade head` |
-| **3. Trust the data** | 9-10 | Cleaning messy exports, a written data contract, quarantine for rejected rows, a quality gate | [DATA_CONTRACTS.md](ticket-management-system/DATA_CONTRACTS.md) |
-| **4. Move data reliably** | 11-13 | Ingestion from files and an API, a pipeline that is safe to rerun and resumes after a crash, run history | **Pipeline** page; [PIPELINE_DOCUMENTATION.md](ticket-management-system/PIPELINE_DOCUMENTATION.md) |
-| **5. Serve it over the web** | 14-15 | A REST API with sign-in, four roles checked on every request, and persistence behind services and repositories | **Swagger** at `/docs`; [API_DOCUMENTATION.md](ticket-management-system/API_DOCUMENTATION.md) |
+| **1. Write code that works** | 3-5 | Ticket models, file loaders that log bad rows, a daily digest, and a test suite that catches planted bugs | `uv run pytest`; `checks/check_tests.py` |
+| **2. Store data properly** | 6-8 | SQL questions, a schema with keys and indexes, Alembic migrations, joins that reconcile work logs with tickets | [ticket-management-system/docs/database.md](ticket-management-system/docs/database.md); `uv run alembic upgrade head` |
+| **3. Trust the data** | 9-10 | Cleaning messy exports, a written data contract, quarantine for rejected rows, a quality gate | [ticket-management-system/docs/data-contracts.md](ticket-management-system/docs/data-contracts.md) |
+| **4. Move data reliably** | 11-13 | Ingestion from files and an API, a pipeline that is safe to rerun and resumes after a crash, run history | **Pipeline** page; [ticket-management-system/docs/pipeline.md](ticket-management-system/docs/pipeline.md) |
+| **5. Serve it over the web** | 14-15 | A REST API with sign-in, four roles checked on every request, and persistence behind services and repositories | **Swagger** at `/docs`; [ticket-management-system/docs/api.md](ticket-management-system/docs/api.md) |
 | **6. Give people a screen** | 16 | The web app and portal, plus a Streamlit client that uses only the API | `/`, `/app/`, port 8501 |
 | **7. Predict problems** | 17-19 | An SLA-breach risk model: honest time-based evaluation, calibration, a champion chosen on recall | **SLA risk** tool in the MasterMind AI chat |
 | **8. Answer questions with AI** | 20-21 | Retrieval over the support handbook (RAG), an assistant with tools and guardrails, an MCP server for other AI apps | The MasterMind AI chat (**Ask assistant** for the full answer with sources) |
@@ -80,8 +81,8 @@ is a set of modules, and each left something you can open or run in this reposit
 
 | Check | Result |
 | --- | --- |
-| Automated tests (ticket system) | 404 pass on SQLite and 404 on PostgreSQL 18 |
-| Browser tests (Edge; CI also runs Chromium and Firefox) | 76 pass, including an accessibility scan of every screen |
+| Automated tests (ticket system) | 432 tests, run on SQLite and on PostgreSQL 18 |
+| Browser tests (Chromium and Firefox) | Dashboard figures, filters, role limits and phone width, with an accessibility scan of every screen |
 | Course checkers | Every checker that runs in CI passes in full, including the Docker builds and live stacks of Modules 26-29 |
 | GitHub Actions | Lint, both databases, both browsers and the course checkers on every push to TEST1 and main |
 
@@ -103,4 +104,4 @@ What a deployment needs, and the remaining risks, are listed in
 
 Full setup, configuration, tests and the course checkers are in
 [ticket-management-system/README.md](ticket-management-system/README.md). How every part works is in
-[ticket-management-system/LOGIC.md](ticket-management-system/LOGIC.md).
+[ticket-management-system/docs/logic.md](ticket-management-system/docs/logic.md).

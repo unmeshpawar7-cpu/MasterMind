@@ -1,8 +1,10 @@
 """CPU LoRA with a frozen Q4 backbone and a rank-eight FP32 output update."""
 import os
 os.environ["OPENBLAS_NUM_THREADS"]="4"
-from ticketfit import *
-import numpy as np, gguf,struct,shutil,time
+import gguf,json,shutil,struct,sys,time
+from pathlib import Path
+import numpy as np
+from ticketfit import D,MODEL,cache,encode,examples
 
 def collect():
     import llama_cpp as l

@@ -13,7 +13,7 @@ and `/openapi.json` are turned off (404) unless `API_DOCS=true`.
 | Base path | Purpose |
 | --- | --- |
 | `/api/v2` | Ticket management: accounts, tickets, comments, categories, dashboards, activity |
-| `/api/v1/tickets` | The course contract from Modules 14 and 15, unchanged ([docs/api-spec-v1.md](docs/api-spec-v1.md)) |
+| `/api/v1/tickets` | The course contract from Modules 14 and 15, unchanged ([api-spec-v1.md](api-spec-v1.md)) |
 | `/token` | OAuth2 password login (form fields), used by `/docs` |
 | `/health` | Liveness: `{"status": "ok"}` while the process answers |
 | `/health/ready` | Readiness: `{"status": "ok", "database": "ok"}`, or 503 `{"status": "unavailable", "database": "unreachable"}` |
@@ -248,7 +248,7 @@ Pipeline changes appear in `/activity` and a ticket's history with `actor: null`
 
 ## 7. Data pipeline: `/api/v2/pipeline`
 
-Admins only (401 without a token, 403 below admin). How runs work is in [PIPELINE_DOCUMENTATION.md](PIPELINE_DOCUMENTATION.md).
+Admins only (401 without a token, 403 below admin). How runs work is in [pipeline.md](pipeline.md).
 
 | Method and path | Answer |
 | --- | --- |
@@ -272,7 +272,7 @@ Admins only (401 without a token, 403 below admin). How runs work is in [PIPELIN
 
 ## 8. API v1 (course contract)
 
-Unchanged from Modules 14 and 15 and verified by `check_api.py` and `check_access.py`:
+Unchanged from Modules 14 and 15 and verified by `checks/check_api.py` and `checks/check_access.py`:
 
 | Method and path | Role | Notes |
 | --- | --- | --- |

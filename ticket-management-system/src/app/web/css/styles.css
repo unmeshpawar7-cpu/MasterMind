@@ -24,7 +24,6 @@
   /* Chart colours, checked for colour-blind separation in each theme; every bar also carries its label and figure. */
   --c-new: #257de0; --c-in-progress: #00b894; --c-pending: #f2a600; --c-resolved: #008a17; --c-closed: #9aa1ab;
   --c-low: #9aa1ab; --c-medium: #257de0; --c-high: #f18a59; --c-critical: #dc3c3d;
-  --series-good: #008a17;
 }
 
 /* ------------------------------------------------------------ night theme
@@ -58,7 +57,6 @@
   --shadow-hover: 0 10px 28px rgba(0, 0, 0, .5);
   --c-new: #338ced; --c-in-progress: #00a888; --c-pending: #d28e05; --c-resolved: #1e8c45; --c-closed: #6f7787;
   --c-low: #6f7787; --c-medium: #338ced; --c-high: #d28e05; --c-critical: #dc3c3d;
-  --series-good: #1e8c45;
 }
 :root[data-theme="dark"] body { background: radial-gradient(1100px 520px at 50% -10%, rgba(59, 130, 246, .14), transparent 65%) no-repeat, var(--bg); }
 :root[data-theme="dark"] .topbar { background: rgba(19, 28, 46, .88); backdrop-filter: blur(10px); box-shadow: 0 1px 0 rgba(0, 0, 0, .4); }
@@ -82,9 +80,7 @@
 :root[data-theme="dark"] .tone-violet { --kpi-bg: #1f1d3d; --kpi-border: #363068; --kpi-ink: #b8a8ff; }
 :root[data-theme="dark"] .kpi-icon { background: rgba(255, 255, 255, .06); box-shadow: none; }
 :root[data-theme="dark"] .meter-track[data-tip]:hover::after, :root[data-theme="dark"] .meter-track[data-tip]:focus-visible::after,
-:root[data-theme="dark"] .hbar-track[data-tip]:hover::after, :root[data-theme="dark"] .col-slot[data-tip]:hover::after,
-:root[data-theme="dark"] .col-slot[data-tip]:focus-visible::after, :root[data-theme="dark"] .hbar-row:focus-visible .hbar-track::after { background: #e6ebf3; color: #0b1120; }
-:root[data-theme="dark"] .col-slot.selectable:hover, :root[data-theme="dark"] .col-slot:hover { background: rgba(122, 176, 255, .07); }
+:root[data-theme="dark"] .hbar-track[data-tip]:hover::after, :root[data-theme="dark"] .hbar-row:focus-visible .hbar-track::after { background: #e6ebf3; color: #0b1120; }
 :root[data-theme="dark"] .toast { box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
 :root[data-theme="dark"] dialog::backdrop { background: rgba(3, 6, 14, .7); }
 
@@ -328,13 +324,12 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .dash-head h1 { font-size: clamp(1.35rem, 1.05rem + 1.1vw, 1.85rem); margin: 0; color: #fff; }
 .dash-title { display: grid; gap: .1rem; justify-items: center; min-width: 0; }
 .dash-head p { margin: 0; }
-.dash-head :is(.eyebrow, .muted) { color: #fff; }
+.dash-head .muted { color: #fff; }
 .dash-head .button.primary { background: #fff; border-color: #fff; color: var(--brand-ink); }
 .dash-head .button.primary:hover { background: var(--brand-soft); border-color: var(--brand-soft); color: var(--brand-ink); }
 .dash-head .dash-refresh button { background: transparent; border-color: rgba(255, 255, 255, .6); color: #fff; }
 .dash-head .dash-refresh button:hover { background: var(--hero-to); border-color: #fff; color: #fff; }
 .dash-head :focus-visible { outline-color: #fff; }
-.eyebrow { color: var(--accent-ink); font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
 .section-title { font-size: 1.2rem; margin: .5rem 0 0; }
 .filter-bar { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1rem; padding: .85rem 1rem; }
 .filter-title { display: inline-flex; align-items: center; gap: .4rem; font-weight: 600; align-self: center; color: var(--text); }
@@ -398,7 +393,7 @@ a.kpi:hover { color: var(--text); box-shadow: var(--shadow-hover); transform: tr
 .hbar-fill { display: block; height: 14px; margin-top: 4px; border-radius: 0 4px 4px 0; transition: filter .15s; }
 .hbar-fill.zero { width: 2px !important; background: var(--axis); }
 .hbar-row:hover .hbar-fill:not(.zero) { filter: brightness(1.08); }
-.hbar-track[data-tip]:hover::after, .col-slot[data-tip]:hover::after, .col-slot[data-tip]:focus-visible::after, .hbar-row:focus-visible .hbar-track::after {
+.hbar-track[data-tip]:hover::after, .hbar-row:focus-visible .hbar-track::after {
   content: attr(data-tip); position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 6px); white-space: nowrap; z-index: 5;
   background: var(--text); color: #fff; font-size: .8rem; padding: .3rem .55rem; border-radius: 6px; pointer-events: none; box-shadow: var(--shadow-hover);
 }
@@ -407,20 +402,9 @@ a.kpi:hover { color: var(--text); box-shadow: var(--shadow-hover); transform: tr
 .hbar-axis span { position: absolute; top: .15rem; transform: translateX(-50%); font-size: .72rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
 @media (max-width: 480px) { .hbar-row { grid-template-columns: minmax(4.5rem, 6.5rem) minmax(0, 1fr) 2.5rem; gap: .5rem; } }
 
-/* Columns: y-axis | plot, then the category labels under the plot. */
-.col { display: grid; grid-template-columns: 2rem minmax(0, 1fr); grid-template-rows: 200px auto; column-gap: .5rem; }
+/* The line chart's y-axis. */
 .col-yaxis { position: relative; }
 .col-yaxis span { position: absolute; right: 0; transform: translateY(50%); font-size: .72rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.col-plot { position: relative; display: flex; align-items: flex-end; gap: clamp(4px, 2%, 18px); padding: 0 .25rem;
-  border-bottom: 1px solid var(--axis); border-left: 1px solid var(--axis);
-  background-image: linear-gradient(to top, var(--grid) 1px, transparent 1px); background-size: 100% calc(100% / var(--steps)); background-position: bottom; }
-.col-slot { position: relative; flex: 1 1 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-radius: 6px 6px 0 0; }
-.col-slot.selectable:hover, .col-slot:hover { background: rgba(31, 98, 201, .05); }
-.col-value { font-size: .78rem; font-weight: 600; font-variant-numeric: tabular-nums; margin-bottom: 2px; }
-.col-bar { display: block; width: min(100%, 44px); border-radius: 4px 4px 0 0; min-height: 2px; transition: filter .15s; }
-.col-slot:hover .col-bar { filter: brightness(1.08); }
-.col-labels { display: flex; gap: clamp(4px, 2%, 18px); padding: .35rem .25rem 0; }
-.col-labels span { flex: 1 1 0; text-align: center; font-size: .74rem; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ------------------------------------------------------------ dashboard: recent activity table */
 .activity-table td { vertical-align: middle; }
@@ -435,7 +419,6 @@ a.kpi:hover { color: var(--text); box-shadow: var(--shadow-hover); transform: tr
   .kpi { padding: .8rem; min-height: 0; }
   .kpi-value { font-size: 1.6rem; }
   .kpi-icon { width: 30px; height: 30px; }
-  .col-labels span { white-space: normal; line-height: 1.15; font-size: .7rem; }
 }
 
 /* ------------------------------------------------------------ footer */

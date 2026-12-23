@@ -53,18 +53,18 @@ last = out.strip().splitlines()[-1] if out.strip() else "no output"
 record(1 if code == 0 else 0, 1, "Tests", last)
 
 # 2. Contract and quality gate (2 points)
-p, t, todo = checker("check_contract.py")
+p, t, todo = checker("checks/check_contract.py")
 code, out = run([sys.executable, "-m", "app.ingest", "--as-of", "2026-12-15T09:00:00"])
 gate = "QUALITY GATE: PASS" in out and code == 0
 pts = (1 if p == t else 0) + (1 if gate else 0)
 record(pts, 2, "Contract and quality gate", f"check_contract {p} of {t}; ingest {'PASS' if gate else 'did not pass'}" + (f"; {todo}" if todo else ""))
 
 # 3. Ingestion (2 points)
-p, t, todo = checker("check_ingest.py")
+p, t, todo = checker("checks/check_ingest.py")
 record(2 if p == t else (1 if p >= 5 else 0), 2, "Ingestion", f"check_ingest {p} of {t}" + (f"; {todo}" if todo else ""))
 
 # 4. Pipeline (2 points)
-p, t, todo = checker("check_pipeline.py")
+p, t, todo = checker("checks/check_pipeline.py")
 record(2 if p == t else (1 if p >= 5 else 0), 2, "Pipeline", f"check_pipeline {p} of {t}" + (f"; {todo}" if todo else ""))
 
 # 5. Reruns on a scratch database (2 points): load, backfill, backfill again with --force, compare.

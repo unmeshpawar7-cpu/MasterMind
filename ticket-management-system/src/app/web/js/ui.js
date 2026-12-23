@@ -281,22 +281,6 @@ export function icon(name, size = 20) {
   return svg;
 }
 
-// A KPI card: icon, title, figure and a line that explains it. tone picks the tint (blue, teal, amber, green, grey, red, violet).
-// A headline figure. href makes it a link to the list it counts; note is a longer explanation, shown as a tooltip
-// and read out by screen readers.
-export function kpiCard({ label, value, sub, iconName, tone = "blue", href, note }) {
-  const shown = typeof value === "number" ? value.toLocaleString() : value;
-  const body = [
-    h("div", { class: "kpi-head" }, h("span", { class: "kpi-icon" }, icon(iconName)), h("span", { class: "kpi-label" }, label),
-      note ? h("span", { class: "kpi-info", "aria-hidden": "true" }, "i") : null),
-    h("div", { class: "kpi-value" }, shown),
-    h("div", { class: "kpi-sub" }, sub),
-    note ? h("span", { class: "visually-hidden" }, note) : null,
-  ];
-  const props = { class: `kpi tone-${tone}${note ? " has-note" : ""}`, title: note || null };
-  return href ? h("a", { ...props, href }, body) : h("div", props, body);
-}
-
 // A length of time, readable at any size: "< 1 min", "2 min", "3.5 h", "2 d 4 h".
 export function formatDuration(seconds) {
   if (seconds === null || seconds === undefined) return "—";
@@ -366,28 +350,6 @@ export function barChart(rows, { onSelect, unit = "tickets", color = "var(--seri
   })));
   return h("div", { class: "chart hbar", role: "group", "aria-label": label || null },
     bars, h("div", { class: "hbar-row axis-row" }, h("span"), axis, h("span")));
-}
-
-// Vertical columns: rows of { label, value, color?, tip? } on a whole-number axis; top is shared when given.
-export function columnChart(rows, { onSelect, unit = "tickets", color = "var(--series-1)", top, label } = {}) {
-  const scale = niceScale(Math.max(top || 0, ...rows.map((r) => r.value)));
-  const ticks = ticksFor(scale);
-  const plot = h("div", { class: "col-plot" }, rows.map((row) => {
-    const tip = `${row.tip || row.label}: ${row.value.toLocaleString()} ${unit}`;
-    const bar = h("span", { class: "col-bar" });
-    bar.style.height = `${(row.value / scale.top) * 100}%`;
-    bar.style.background = row.color || color;
-    return selectable(h("div", { class: "col-slot", role: "img", "aria-label": tip, dataset: { tip } },
-      h("span", { class: `col-value${row.value ? "" : " muted"}` }, row.value.toLocaleString()), row.value ? bar : null), row, onSelect);
-  }));
-  plot.style.setProperty("--steps", scale.top / scale.step);
-  const yAxis = h("div", { class: "col-yaxis", "aria-hidden": "true" }, ticks.map((t) => {
-    const tick = h("span", {}, t.toLocaleString());
-    tick.style.bottom = `${(t / scale.top) * 100}%`;
-    return tick;
-  }));
-  return h("div", { class: "chart col", role: "group", "aria-label": label || null },
-    yAxis, plot, h("span"), h("div", { class: "col-labels" }, rows.map((row) => h("span", {}, row.label))));
 }
 
 // A card for one chart: title, a line saying what is counted, then the chart. `level` keeps the page's

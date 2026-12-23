@@ -76,8 +76,6 @@ main { flex: 1; display: flex; flex-direction: column; }
 .portal .pt-search input::placeholder { color: #5f7178; }
 .portal .pt-search input:focus-visible { outline: none; }
 .pt-search-row:focus-within { box-shadow: 0 0 0 3px #fff, 0 10px 30px rgba(3, 40, 46, .25); }
-.pt-search-msg { min-height: 1.4rem; margin-top: .5rem; color: #fff; font-weight: 600; }
-.pt-search-msg:empty { min-height: 0; margin: 0; }
 
 /* Main content: two columns on wide screens, one column in the spec's order on phones. */
 .pt-main { display: grid; gap: 1.75rem; padding: 2.5rem 0 3rem; flex: 1; align-items: start; }

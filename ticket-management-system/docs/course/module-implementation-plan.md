@@ -6,8 +6,8 @@ It was written after reviewing all course material for those modules and before 
 the **Status** column was updated at the end with the evidence that each part works. Module 3's record
 model is used as a dependency throughout.
 
-A later review (see [PROJECT_GAP_ANALYSIS.md](PROJECT_GAP_ANALYSIS.md)) joined the data modules into one
-ticket pipeline, `app.etl`, which feeds the application. [LOGIC.md](LOGIC.md) explains how every part works.
+A later review (see [gap-analysis.md](gap-analysis.md)) joined the data modules into one
+ticket pipeline, `app.etl`, which feeds the application. [../logic.md](../logic.md) explains how every part works.
 
 ## 1. What was reviewed
 
@@ -38,7 +38,7 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | Functions with type hints and defaults; closures; decorators with `functools.wraps`; packages and imports (`src/` layout); `python -m`; virtual environments and **uv** (`pyproject.toml` + `uv.lock`); `pathlib`; CSV and JSON I/O |
 | In the TMS | The project is a uv package (`src/app`). `loaders.py` reads tickets from CSV or JSON (`read_rows` chooses by suffix), turns rows into `Ticket` records, and writes `reports/summary.json`. `make_status_filter` (closure) and `@timed` (decorator) are used by the loader. `python -m app.cli data/tickets.csv` runs it end to end |
-| Files | `pyproject.toml`, `uv.lock`, `src/app/loaders.py`, `src/app/cli.py`, `data/tickets.csv`, `data/tickets.json`, `check_loaders.py` |
+| Files | `pyproject.toml`, `uv.lock`, `src/app/loaders.py`, `src/app/cli.py`, `data/tickets.csv`, `data/tickets.json`, `checks/check_loaders.py` |
 | Depends on | Module 3 model (`src/app/models.py`, `sample_data.py`), Module 2 `config.py` |
 | Status | Implemented |
 
@@ -48,7 +48,7 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | pytest discovery, arrange/act/assert, fixtures in `conftest.py`, `parametrize`, `tmp_path`, `caplog`; reading stack traces; `breakpoint()`; logging levels with `logging.getLogger(__name__)` and `LOG_LEVEL` |
 | In the TMS | `tests/` holds the Module 5 safety net (models, loaders, digest, logging) plus the new suites for the API, security, services, pipeline and UI wiring. The daily digest (`digest.py`) is fixed and tested. The loader logs one WARNING per rejected row and INFO for loads; the API logs every request with a request ID (middleware) |
-| Files | `tests/conftest.py`, `tests/test_models.py`, `tests/test_loaders.py`, `tests/test_digest.py`, `tests/test_logging.py`, `src/app/digest.py`, `src/app/api/middleware.py`, `check_tests.py`, `check_gate1.py` |
+| Files | `tests/conftest.py`, `tests/test_models.py`, `tests/test_loaders.py`, `tests/test_digest.py`, `tests/test_logging.py`, `src/app/digest.py`, `src/app/api/middleware.py`, `checks/check_tests.py`, `checks/check_gate1.py` |
 | Depends on | Module 4 |
 | Status | Implemented |
 
@@ -58,7 +58,7 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | `SELECT … WHERE … ORDER BY … LIMIT`; `GROUP BY` / `HAVING`; CTEs; window functions (`RANK() OVER`, running totals) |
 | In the TMS | `db.py` builds a SQLite playground from `data/tickets_db.csv`; `query.py` runs SQL files. Seven questions in `sql/q1…q7`. The same skills drive the **dashboard**: counts per status and priority with `GROUP BY`, written in SQLAlchemy Core |
-| Files | `src/app/db.py`, `src/app/query.py`, `sql/q1_attention.sql` … `sql/q7_running_total.sql`, `data/tickets_db.csv`, `src/app/api/services/dashboard.py`, `src/app/api/repositories/tickets.py`, `check_sql.py` |
+| Files | `src/app/db.py`, `src/app/query.py`, `sql/q1_attention.sql` … `sql/q7_running_total.sql`, `data/tickets_db.csv`, `src/app/api/services/dashboard.py`, `src/app/api/repositories/tickets.py`, `checks/check_sql.py` |
 | Depends on | Module 4 loader |
 | Status | Implemented |
 
@@ -68,7 +68,7 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | ERDs, normalisation, primary and foreign keys, `NOT NULL`, `UNIQUE`, `CHECK`; SQLAlchemy Core tables with a naming convention; **Alembic** migrations (autogenerate, upgrade, downgrade, check); indexes and query plans; backward-compatible changes (expand → fill → switch → contract) |
 | In the TMS | `schema.py` is the single source of truth for every table: `customers`, `tickets`, `worklogs`, and the new `users`, `categories`, `ticket_comments`, `ticket_activity`. Every change is a reversible migration. The ticket-management columns are added the backward-compatible way: optional, or required with a server default, so Module 7's loader and Module 12's pipeline keep working unchanged. `plan.py` shows the status/opened_on index being used |
-| Files | `src/app/schema.py`, `src/app/database.py`, `src/app/load.py`, `src/app/plan.py`, `alembic.ini`, `migrations/`, `check_schema.py`, `check_migrations.py` |
+| Files | `src/app/schema.py`, `src/app/database.py`, `src/app/load.py`, `src/app/plan.py`, `alembic.ini`, `migrations/`, `checks/check_schema.py`, `checks/check_migrations.py` |
 | Depends on | Module 6 data, Module 2 `.env` handling |
 | Status | Implemented |
 
@@ -78,7 +78,7 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | Inner, left (anti), full outer and self joins; `NOT EXISTS`; normalised keys; tolerances; fuzzy name matching (`SequenceMatcher`); exception reports |
 | In the TMS | Tickets are reconciled against a second source, **work logs** (`worklogs` table, third migration). `reconcile.py` writes `reports/exceptions.csv` with 13 exceptions in six categories. Joins are used throughout the API (ticket ↔ customer ↔ category ↔ reporter ↔ assignee) |
-| Files | `src/app/load_sources.py`, `src/app/reconcile.py`, `src/app/sql.py`, `sql/recon/r1…r6`, `data/worklogs.csv`, `migrations/versions/*_add_worklogs.py`, `check_recon.py` |
+| Files | `src/app/load_sources.py`, `src/app/reconcile.py`, `src/app/sql.py`, `sql/recon/r1…r6`, `data/worklogs.csv`, `migrations/versions/*_add_worklogs.py`, `checks/check_recon.py` |
 | Depends on | Module 7 schema and migrations |
 | Status | Implemented |
 
@@ -88,7 +88,7 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | pandas: reading everything as text, tidying, typed parsing, de-duplication, rejecting with reasons; pivot, group, monthly totals; the same question in SQL; vectorised vs loop; Polars |
 | In the TMS | `clean.py` turns the messy helpdesk export (47 rows) into 30 clean rows plus `reports/rejected.csv`; `transform.py` writes three reports and proves pandas, SQL and Polars agree |
-| Files | `src/app/clean.py`, `src/app/transform.py`, `data/raw/tickets_export.csv`, `data/tickets_clean.csv`, `sql/transform/party_totals.sql`, `check_clean.py`, `check_transform.py` |
+| Files | `src/app/clean.py`, `src/app/transform.py`, `data/raw/tickets_export.csv`, `data/tickets_clean.csv`, `sql/transform/party_totals.sql`, `checks/check_clean.py`, `checks/check_transform.py` |
 | Depends on | Module 6 data (the clean result must equal it) |
 | Status | Implemented |
 
@@ -98,7 +98,7 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | A human contract (parties, schema, thresholds, change rules); row rules in **Pydantic** (`Field`, `Literal`, `field_validator`); table rules in **Pandera**; quarantine; completeness, validity, uniqueness, freshness; a quality gate |
 | In the TMS | `contracts/tickets.md` is the agreement with the helpdesk export. `ingest.py` runs clean → contract → quarantine → gate on the daily batch. The same rules (ID pattern, 1–100 character customer, non-negative hours, allowed statuses) are reused by the API's request models |
-| Files | `contracts/tickets.md`, `src/app/contract.py`, `src/app/dq.py`, `src/app/ingest.py`, `data/raw/tickets_batch_2026-12-15.csv`, `check_contract.py` |
+| Files | `contracts/tickets.md`, `src/app/contract.py`, `src/app/dq.py`, `src/app/ingest.py`, `data/raw/tickets_batch_2026-12-15.csv`, `checks/check_contract.py` |
 | Depends on | Module 9 cleaner |
 | Status | Implemented |
 
@@ -108,7 +108,7 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | Landing zone; load each file once by SHA-256 checksum and a manifest; REST pagination; bearer tokens from the environment; retries with exponential backoff and `Retry-After`; fail fast on 4xx; incremental loads with a watermark moved only after the write |
 | In the TMS | `sources.py` and `pull.py` land inbox files and pull the helpdesk API page by page; `tools/mock_api.py` is the local helpdesk API |
-| Files | `src/app/sources.py`, `src/app/pull.py`, `tools/mock_api.py`, `data/inbox/`, `data/api/`, `.env.example`, `check_ingest.py` |
+| Files | `src/app/sources.py`, `src/app/pull.py`, `tools/mock_api.py`, `data/inbox/`, `data/api/`, `.env.example`, `checks/check_ingest.py` |
 | Depends on | Module 10 (what lands is checked next) |
 | Status | Implemented |
 
@@ -118,7 +118,7 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | Idempotency; newest version per ID; upserts (`ON CONFLICT DO UPDATE`); one transaction per load; checkpoints per step; recording failures with exit codes; resuming; backfills oldest first |
 | In the TMS | `pipeline.py` moves landed changes into the `tickets` table: extract → transform → load (upsert) → report, with state in `state/runs/`. Upserts touch only the columns the source owns, so ticket-management fields (title, priority, assignee …) survive every rerun. The ticket pipeline `app.etl` applies the same ideas to every feed, with the Module 9–10 checks before the load. Its checkpoints and run log live in the database (`pipeline_runs`, `pipeline_rejections`), and failed runs can be resumed |
-| Files | `src/app/pipeline.py`, `src/app/etl/`, `data/fixtures/tickets_api_landing.csv`, `check_pipeline.py`, `tests/test_v1_and_data_layer.py`, `tests/test_etl.py` |
+| Files | `src/app/pipeline.py`, `src/app/etl/`, `data/kit/tickets_api.csv`, `checks/check_pipeline.py`, `tests/test_v1_and_data_layer.py`, `tests/test_etl.py` |
 | Depends on | Module 11 landing file, Module 7 schema |
 | Status | Implemented |
 
@@ -127,8 +127,8 @@ project's test suite (evidence in section 6).
 | | |
 | --- | --- |
 | Concepts | Gate 2: a timed individual SQL lab, and the squad's v0.2 pipeline review (tests, contract and gate, ingestion, pipeline, safe reruns and crash recovery, repository hygiene) |
-| In the TMS | `review_v02.py` runs against this project. The SQL lab is an individual, timed assessment whose answer key is facilitator-only, so it is deliberately **not** reproduced here; its skills (joins, anti-joins, subqueries, reconciliation) are exercised by Modules 6 and 8 and by the dashboard queries |
-| Files | `review_v02.py` |
+| In the TMS | `checks/review_v02.py` runs against this project. The SQL lab is an individual, timed assessment whose answer key is facilitator-only, so it is deliberately **not** reproduced here; its skills (joins, anti-joins, subqueries, reconciliation) are exercised by Modules 6 and 8 and by the dashboard queries |
+| Files | `checks/review_v02.py` |
 | Depends on | Modules 10, 11, 12 and the test suite |
 | Status | Implemented |
 
@@ -137,8 +137,8 @@ project's test suite (evidence in section 6).
 | | |
 | --- | --- |
 | Concepts | REST design (nouns in paths, verbs in methods); honest status codes (200, 201 + `Location`, 400, 404, 409, 422); FastAPI routing; Pydantic request/response models with `extra="forbid"`; pagination (`limit`/`offset`/`next_offset`); filters as validated query parameters; one error shape; the OpenAPI contract; versioning (v1 keeps its promises, v2 side by side); async basics |
-| In the TMS | **v1** (`/api/v1/tickets`) is the course contract, unchanged and checked by `check_api.py`. **v2** (`/api/v2/...`) is the full ticket management API (users, tickets, comments, categories, dashboard, activity), added side by side as Module 14's versioning rule requires. Every error from either version uses `{"error": {"code", "message", "details"}}`. `/docs` and `/openapi.json` publish the contract |
-| Files | `src/app/api/main.py`, `src/app/api/v1.py`, `src/app/api/v2/` (routers, `schemas.py`), `src/app/api/errors.py`, `src/app/api/middleware.py`, `src/app/api/store.py`, `docs/api-spec-v1.md`, `API_DOCUMENTATION.md`, `check_api.py` |
+| In the TMS | **v1** (`/api/v1/tickets`) is the course contract, unchanged and checked by `checks/check_api.py`. **v2** (`/api/v2/...`) is the full ticket management API (users, tickets, comments, categories, dashboard, activity), added side by side as Module 14's versioning rule requires. Every error from either version uses `{"error": {"code", "message", "details"}}`. `/docs` and `/openapi.json` publish the contract |
+| Files | `src/app/api/main.py`, `src/app/api/v1.py`, `src/app/api/v2/` (routers, `schemas.py`), `src/app/api/errors.py`, `src/app/api/middleware.py`, `src/app/api/store.py`, `docs/api-spec-v1.md`, `../api.md`, `checks/check_api.py` |
 | Depends on | Module 10 rules, Module 6 data |
 | Status | Implemented |
 
@@ -148,7 +148,7 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | The repository pattern; SQLAlchemy Core joins; one transaction per change; swapping the store; authentication vs authorisation (401 vs 403); salted, slow password hashes (PBKDF2); JWT bearer tokens that expire; role-based access with a role ladder; OWASP Top 10:2025 (A01, A02, A04, A05, A07, A10); stretch tasks: admin role with DELETE, failed-login limiting (429), paging in SQL |
 | In the TMS | Repositories hide all SQL. Users live in the database (registration, profiles, admin management); `config/users.json` provides bootstrap accounts. Roles form a ladder `user < viewer < clerk < admin`. Every endpoint declares its role; ownership rules restrict regular users to their own tickets. Logout and password changes revoke earlier tokens server-side. Failed logins are rate-limited. SQL is always parameterised |
-| Files | `src/app/api/repository.py`, `src/app/api/repositories/`, `src/app/api/security.py`, `src/app/api/permissions.py`, `src/app/api/services/` (including `login_limiter.py`), `config/users.json`, `check_access.py` |
+| Files | `src/app/api/repository.py`, `src/app/api/repositories/`, `src/app/api/security.py`, `src/app/api/permissions.py`, `src/app/api/services/` (including `login_limiter.py`), `config/users.json`, `checks/check_access.py` |
 | Depends on | Module 14 API, Module 7 schema |
 | Status | Implemented |
 
@@ -158,9 +158,9 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | The UI as one more API client; logging in and sending the bearer token; paging with `limit`/`offset`/`next_offset`; turning the error shape into one sentence (`UiError`); Streamlit's rerun model and `st.session_state`; showing only what a role may do (the API still decides); CORS for browser apps on other origins; reading React and Angular |
 | In the TMS | `ApiClient` logs in at `/token`, pages `/api/v1/tickets`, creates tickets and maps 401/403/409/422/other answers to sentences. The Streamlit app has login, browse (status filter, Previous/Next) and create (clerks and admins) screens. `create_app` adds `CORSMiddleware` with origins from `CORS_ORIGINS` (default `:5173`, `:4200`), methods GET/POST/PATCH and headers Authorization/Content-Type. The reading worksheet is filled in |
-| Files | `src/app/ui/client.py`, `ui/streamlit_app.py`, `src/app/api/main.py` (CORS), `src/app/config.py` (`cors_origins`), `docs/module16-reading/`, `check_ui.py` |
+| Files | `src/app/ui/client.py`, `ui/streamlit_app.py`, `src/app/api/main.py` (CORS), `src/app/config.py` (`cors_origins`), `docs/course/module-16-reading/`, `checks/check_ui.py` |
 | Depends on | Modules 14 and 15 (v1 API, tokens, roles) |
-| Status | Implemented; `check_ui.py` 7 of 7 |
+| Status | Implemented; `checks/check_ui.py` 7 of 7 |
 
 ### Module 17 · Data reasoning and model literacy
 
@@ -168,9 +168,9 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | A yes/no question about the future; the label and the moment of prediction; features known at that moment; leaks; class imbalance; splitting by time; baselines (always 0, a one-line rule); accuracy vs precision and recall; recall by group; the problem card; when not to use ML |
 | In the TMS | The question is "will this ticket miss its response deadline (SLA)?", label `breached_sla`, on the course's 600-row history. `app.reasoning` gives the label rate (13.7%), a time split (435/165), six leak-free features (`resolution_hours` is the leak), both baselines and recall by channel. The problem card and both activities are filled in |
-| Files | `src/app/reasoning.py`, `data/history/tickets_history.csv`, `docs/problem-card.md`, `docs/activities/`, `check_reasoning.py` |
+| Files | `src/app/reasoning.py`, `data/history/tickets_history.csv`, `docs/problem-card.md`, `docs/course/module-17-activities/`, `checks/check_reasoning.py` |
 | Depends on | Module 9 (pandas) |
-| Status | Implemented; `check_reasoning.py` 7 of 7 |
+| Status | Implemented; `checks/check_reasoning.py` 7 of 7 |
 
 ### Module 18 · Predictive blueprint development
 
@@ -178,9 +178,9 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | One feature definition for training and serving; a scikit-learn Pipeline (impute, scale, one-hot, model); train/validation/holdout by date; candidates from simple to flexible; a leaderboard by average precision; experiment tracking with MLflow; a champion that must beat the rule's recall |
 | In the TMS | `add_features` adds `hours_per_attachment` and `long_queue`. Four candidates (always 0, logistic regression, decision tree depth 4, random forest 200 trees) are logged to MLflow (`mlflow.db`). The champion, logistic regression (validation recall 0.857 against the rule's 0.524), is saved as `models/champion.joblib` with `champion.json` |
-| Files | `src/app/ml/features.py`, `pipeline.py`, `tracking.py`, `train.py`, `check_model.py`; `mlflow.db` and `models/` are ignored by Git |
+| Files | `src/app/ml/features.py`, `pipeline.py`, `tracking.py`, `train.py`, `checks/check_model.py`; `mlflow.db` and `models/` are ignored by Git |
 | Depends on | Module 17 |
-| Status | Implemented; `check_model.py` 7 of 7 |
+| Status | Implemented; `checks/check_model.py` 7 of 7 |
 
 ### Module 19 · Model evaluation and deployment
 
@@ -188,9 +188,9 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | Time-based cross-validation; one look at the holdout; calibration and the Brier score; permutation feature impact; explaining one score; fairness by group; the same `score_frame` for batch and real-time scoring; a login-protected scoring endpoint |
 | In the TMS | `app.ml.evaluate` reports four time folds (mean 0.312), holdout recall 0.917 against the rule's 0.542, calibration in five bands, feature impact and recall by channel, and saves `models/final.joblib`. `app.ml.serve` scores a CSV; `POST /api/v1/tickets/score` (viewers and above) scores one ticket: 401 without login, 422 on bad input, 503 when no model is deployed. The MasterMind AI chat's SLA-risk tool calls it |
-| Files | `src/app/ml/evaluate.py`, `src/app/ml/serve.py`, `src/app/api/scoring.py`, `src/app/web/js/assistant-tools.js`, `check_eval.py` |
+| Files | `src/app/ml/evaluate.py`, `src/app/ml/serve.py`, `src/app/api/scoring.py`, `src/app/web/js/assistant-tools.js`, `checks/check_eval.py` |
 | Depends on | Module 18; Module 15 (roles) |
-| Status | Implemented; `check_eval.py` 7 of 7 (on a scratch database, see section 5) |
+| Status | Implemented; `checks/check_eval.py` 7 of 7 (on a scratch database, see section 5) |
 
 ### Module 20 · LLM blueprint design and evaluation
 
@@ -198,9 +198,9 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | Chunking (80 words, 15-word overlap, title in front); BM25 keyword search plus vector search fused with reciprocal rank fusion; a system prompt that only allows the given extracts; a JSON answer validated by Pydantic with one retry and a safe fallback; one client for several providers; golden-set evals (hit rate, citations, keywords, faithfulness, an LLM judge); comparing blueprints |
 | In the TMS | The support handbook (`data/handbook/`, six documents, 12 chunks) answers policy questions. Retrieval hit rate is 1.0 at k=3. The provider comes from `LLM_PROVIDER` (`offline` by default, `anthropic` or any OpenAI-compatible server); keys stay in `.env` |
-| Files | `src/app/llm/chunking.py`, `search.py`, `rag.py`, `client.py`, `evals.py`, `ask.py`, `data/handbook/`, `data/golden.jsonl`, `check_llm.py` |
+| Files | `src/app/llm/chunking.py`, `search.py`, `rag.py`, `client.py`, `evals.py`, `ask.py`, `data/handbook/`, `data/golden.jsonl`, `checks/check_llm.py` |
 | Depends on | Module 2 (configuration) |
-| Status | Implemented; `check_llm.py` 7 of 7 with the offline stand-in |
+| Status | Implemented; `checks/check_llm.py` 7 of 7 with the offline stand-in |
 
 ### Module 21 · LLM deployment and integration checkpoint
 
@@ -208,9 +208,9 @@ project's test suite (evidence in section 6).
 | --- | --- |
 | Concepts | Tool use: the model asks, our code checks the arguments and runs read-only tools; an agent loop with a step limit and a safe way out; MCP; prompt injection (direct and indirect); removing personal data before the model and the log; output checks; a gateway that routes, caches, meters cost and enforces a daily budget; p95 latency; traces with the prompt version; the assistant in the live app |
 | In the TMS | Three tools over the live tickets and the handbook (`count_by_status`, `get_record`, `search_handbook`), also served over MCP. The agent stops after 4 steps or a non-JSON reply. Injections are refused (400), emails, phones, card and PAN numbers are redacted, and answers are checked for the system prompt, secrets and personal data. The gateway routes small/strong, caches repeats at no cost and stops at `LLM_DAILY_BUDGET` (429). Every question leaves a redacted trace line. `POST /api/v1/assistant/ask` (viewers and above) and the MasterMind AI chat's Ask assistant tool use it |
-| Files | `src/app/llm/tools.py`, `agent.py`, `guardrails.py`, `gateway.py`, `tracing.py`, `mcp_server.py`, `mcp_client.py`, `prompts/agent_v1.txt`, `agent_v2.txt`, `src/app/api/assistant.py`, `check_assistant.py`, `checkpoint.py` |
+| Files | `src/app/llm/tools.py`, `agent.py`, `guardrails.py`, `gateway.py`, `tracing.py`, `mcp_server.py`, `mcp_client.py`, `prompts/agent_v1.txt`, `agent_v2.txt`, `src/app/api/assistant.py`, `checks/check_assistant.py`, `checks/checkpoint.py` |
 | Depends on | Module 20; Module 15 (roles); the v1 store |
-| Status | Implemented from the course's Module 21 kit (first written from the slides, before the kit existed, then aligned with it). The kit's `check_assistant.py` 7 of 7 and `checkpoint.py` 8 of 8, unmodified, with the offline stand-in. Added for this project: the five statuses and 4-digit IDs, only real handbook sources kept, two more injection phrasings, the real JWT secret and the system prompt refused in answers, a budget per UTC day, a bounded cache, a thread lock and `GET /api/v1/assistant/usage` for admins |
+| Status | Implemented from the course's Module 21 kit (first written from the slides, before the kit existed, then aligned with it). The kit's `checks/check_assistant.py` 7 of 7 and `checks/checkpoint.py` 8 of 8, unmodified, with the offline stand-in. Added for this project: the five statuses and 4-digit IDs, only real handbook sources kept, two more injection phrasings, the real JWT secret and the system prompt refused in answers, a budget per UTC day, a bounded cache, a thread lock and `GET /api/v1/assistant/usage` for admins |
 
 ### Modules 22-30 · specs, agents, containers, cloud, observability, releases, incidents
 
@@ -219,15 +219,15 @@ that already existed were merged by hand.
 
 | Module | In the TMS | Checker |
 | --- | --- | --- |
-| 22 Spec-driven development | `docs/api-spec-v1.md` gains Out of scope and Open questions (written for this repository); `tests/acceptance/`; tasks T1-T4; `AGENTS.md` rewritten for this repository; `tools/spec_lint.py`, `tools/pack_task.py` | `check_spec.py` 7/7 |
-| 23 Agent implementation and spec checkpoint | `GET /api/v1/tickets/summary` from `docs/specs/summary.md`; tasks T5-T6; review and rubric. Spec refined for version 2's `pending` and `closed` statuses (they made the counts miss the total on live data) | `check_summary.py` 7/7 |
-| 24 Unfamiliar code | `app/aging`, discovery map, impact analysis, characterization (golden) tests, CR-24 | `check_change.py` 7/7 |
-| 25 Capstone | `app/notices`, CR-31 worked example from the kit (individual work: each person writes their own) | `check_capstone.py` 7/7 |
-| 26 Containers | `Dockerfile` (two stages, non-root, healthcheck; installs exactly the locked dependencies and runs our code from `src/` on `PYTHONPATH`), `.dockerignore`, `compose.yaml`, scan record | `check_container.py` 3/7 here (no Docker); CI runs the rest |
-| 27 Cloud and environments | `app/settings.py` (`read_secret`, `database_url`), wired into `security.py` and `database.py`; `db_roles.py`; staging compose; IAM policy; environments map | `check_cloud.py` 5/7 here; CI runs the rest |
-| 28 Observability | `app/observability.py` (JSON logs, request and trace IDs, `/metrics`, spans) merged with our middleware so each request has one ID and one log line; alerts, diagnosis, drift and monitoring plan | `check_obs.py` 7/8 here; CI runs the rest |
-| 29 Release, rollback, recovery | router, release plan, recovery, registry and challenger; the expand migration adds `customers.priority` (tickets already had a priority) on top of this repository's chain | `check_release.py` 5/8 here; CI runs the rest |
-| 30 Incident checkpoint | runbook, templates, incident and drift-incident tools | `check_incident.py` 2/6 until each person does their timed incident; not run in CI |
+| 22 Spec-driven development | `docs/api-spec-v1.md` gains Out of scope and Open questions (written for this repository); `tests/acceptance/`; tasks T1-T4; `AGENTS.md` rewritten for this repository; `tools/spec_lint.py`, `tools/pack_task.py` | `checks/check_spec.py` 7/7 |
+| 23 Agent implementation and spec checkpoint | `GET /api/v1/tickets/summary` from `docs/specs/summary.md`; tasks T5-T6; review and rubric. Spec refined for version 2's `pending` and `closed` statuses (they made the counts miss the total on live data) | `checks/check_summary.py` 7/7 |
+| 24 Unfamiliar code | `app/aging`, discovery map, impact analysis, characterization (golden) tests, CR-24 | `checks/check_change.py` 7/7 |
+| 25 Capstone | `app/notices`, CR-31 worked example from the kit (individual work: each person writes their own) | `checks/check_capstone.py` 7/7 |
+| 26 Containers | `Dockerfile` (two stages, non-root, healthcheck; installs exactly the locked dependencies and runs our code from `src/` on `PYTHONPATH`), `.dockerignore`, `compose.yaml`, scan record | `checks/check_container.py` 3/7 here (no Docker); CI runs the rest |
+| 27 Cloud and environments | `app/settings.py` (`read_secret`, `database_url`), wired into `security.py` and `database.py`; `db_roles.py`; staging compose; IAM policy; environments map | `checks/check_cloud.py` 5/7 here; CI runs the rest |
+| 28 Observability | `app/observability.py` (JSON logs, request and trace IDs, `/metrics`, spans) merged with our middleware so each request has one ID and one log line; alerts, diagnosis, drift and monitoring plan | `checks/check_obs.py` 7/8 here; CI runs the rest |
+| 29 Release, rollback, recovery | router, release plan, recovery, registry and challenger; the expand migration adds `customers.priority` (tickets already had a priority) on top of this repository's chain | `checks/check_release.py` 5/8 here; CI runs the rest |
+| 30 Incident checkpoint | runbook, templates, incident and drift-incident tools | `checks/check_incident.py` 2/6 until each person does their timed incident; not run in CI |
 
 ## 3. Dependencies between modules
 
@@ -282,7 +282,7 @@ M3 model ──┴─► M4 loader ─► M5 tests/logging ─► M6 SQL ─► 
    an account listed there is created in the database by `python -m app.seed` or on its first login.
    Users are deactivated, never deleted, so a bootstrap account cannot come back after removal.
 4. **Logout with stateless tokens.** Module 15's tokens carry exactly `sub`, `role`, `iat`, `exp`
-   (enforced by `check_access.py`), so there is no token ID to revoke. Decision: each user has
+   (enforced by `checks/check_access.py`), so there is no token ID to revoke. Decision: each user has
    `tokens_valid_after`; logout and password changes move it to now, and older tokens get 401.
 5. **Ticket IDs.** v1 clients and the helpdesk source use IDs matching `^T-\d{3}$` (the data contract's
    rule). Decision: v2 generates IDs from `T-1000` upwards, a range neither of them can use, so the
@@ -319,26 +319,26 @@ All results below were produced on 18 December 2026 on Windows 11 with Python 3.
 
 | Module | Checker | Result |
 | --- | --- | --- |
-| 3 (dependency) | `check_models.py` | 5 of 5 |
-| 4 | `check_loaders.py` | 7 of 7 |
-| 5 | `check_tests.py` (runs the whole suite, also against planted bugs) | 7 of 7 |
-| 5 | `check_gate1.py` | 5 of 7: all code checks pass; the two open lines are Git workflow (a `gate1-<name>` branch, committed work) |
-| 6 | `check_sql.py` | 7 of 7 |
-| 7 | `check_schema.py`, `check_migrations.py` (includes `alembic check` and downgrade/upgrade) | 7 of 7 each |
-| 8 | `check_recon.py` | 7 of 7 |
-| 9 | `check_clean.py`, `check_transform.py` | 7 of 7 each (Windows needs `PYTHONUTF8=1` for `check_clean`'s ₹ output) |
-| 10 | `check_contract.py` | 7 of 7 |
-| 11 | `check_ingest.py` | 7 of 7 |
-| 12 | `check_pipeline.py` | 7 of 7 |
-| 13 | `review_v02.py` (Gate 2 review) | 10 of 10, PASS, including the hygiene line with the project committed on branch TEST1 (no state, landing, stage, reports, databases or tokens tracked) |
-| 14 | `check_api.py` | 7 of 7 |
-| 15 | `check_access.py` | 7 of 7 |
-| 16 | `check_ui.py` (starts its own API and drives the Streamlit app) | 7 of 7 |
-| 17 | `check_reasoning.py` | 7 of 7 |
-| 18 | `check_model.py` | 7 of 7 |
-| 19 | `check_eval.py` | 7 of 7 with `DATABASE_URL` pointing at a scratch database: it signs in as the training account `vera` on the default database, and this app accepts training accounts only while the database holds nothing else (on `db/dev.db`, with the team's accounts, its TODO 6 line fails) |
-| 20 | `check_llm.py` | 7 of 7 (always the offline stand-in) |
-| 21 | `check_assistant.py`, `checkpoint.py` (written for this project; no course kit exists) | 7 of 7 and 8 of 8, offline stand-in |
+| 3 (dependency) | `checks/check_models.py` | 5 of 5 |
+| 4 | `checks/check_loaders.py` | 7 of 7 |
+| 5 | `checks/check_tests.py` (runs the whole suite, also against planted bugs) | 7 of 7 |
+| 5 | `checks/check_gate1.py` | 5 of 7: all code checks pass; the two open lines are Git workflow (a `gate1-<name>` branch, committed work) |
+| 6 | `checks/check_sql.py` | 7 of 7 |
+| 7 | `checks/check_schema.py`, `checks/check_migrations.py` (includes `alembic check` and downgrade/upgrade) | 7 of 7 each |
+| 8 | `checks/check_recon.py` | 7 of 7 |
+| 9 | `checks/check_clean.py`, `checks/check_transform.py` | 7 of 7 each (Windows needs `PYTHONUTF8=1` for `check_clean`'s ₹ output) |
+| 10 | `checks/check_contract.py` | 7 of 7 |
+| 11 | `checks/check_ingest.py` | 7 of 7 |
+| 12 | `checks/check_pipeline.py` | 7 of 7 |
+| 13 | `checks/review_v02.py` (Gate 2 review) | 10 of 10, PASS, including the hygiene line with the project committed on branch TEST1 (no state, landing, stage, reports, databases or tokens tracked) |
+| 14 | `checks/check_api.py` | 7 of 7 |
+| 15 | `checks/check_access.py` | 7 of 7 |
+| 16 | `checks/check_ui.py` (starts its own API and drives the Streamlit app) | 7 of 7 |
+| 17 | `checks/check_reasoning.py` | 7 of 7 |
+| 18 | `checks/check_model.py` | 7 of 7 |
+| 19 | `checks/check_eval.py` | 7 of 7 with `DATABASE_URL` pointing at a scratch database: it signs in as the training account `vera` on the default database, and this app accepts training accounts only while the database holds nothing else (on `db/dev.db`, with the team's accounts, its TODO 6 line fails) |
+| 20 | `checks/check_llm.py` | 7 of 7 (always the offline stand-in) |
+| 21 | `checks/check_assistant.py`, `checks/checkpoint.py` (written for this project; no course kit exists) | 7 of 7 and 8 of 8, offline stand-in |
 
 ### Project test suite
 

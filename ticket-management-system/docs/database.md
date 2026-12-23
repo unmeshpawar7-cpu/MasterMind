@@ -1,7 +1,7 @@
 # Database design
 
-The schema is defined once, in [src/app/schema.py](src/app/schema.py) (SQLAlchemy Core), and real
-databases are moved to it by the Alembic migrations in [migrations/versions/](migrations/versions/).
+The schema is defined once, in [../src/app/schema.py](../src/app/schema.py) (SQLAlchemy Core), and real
+databases are moved to it by the Alembic migrations in [../migrations/versions/](../migrations/versions/).
 `alembic check` confirms the two agree. It runs on SQLite (development, `db/dev.db`) and PostgreSQL
 (production); both are tested.
 
@@ -211,7 +211,7 @@ assignments table; the current assignee is `tickets.assignee_id`.
 | row_number | INTEGER | NOT NULL; 1 = the source's first data row |
 | ticket_id | VARCHAR(20) | the ID as read, if any (no foreign key: the row was not loaded) |
 | kind | VARCHAR(20) | NOT NULL; CHECK in (`duplicate`, `contract`, `business_rule`) |
-| rule | VARCHAR(40) | NOT NULL; e.g. `exact_repeat`, `contract:status`, `closed_in_app` ([DATA_CONTRACTS.md](DATA_CONTRACTS.md)) |
+| rule | VARCHAR(40) | NOT NULL; e.g. `exact_repeat`, `contract:status`, `closed_in_app` ([data-contracts.md](data-contracts.md)) |
 | reason | TEXT | NOT NULL; readable explanation |
 | record | JSON | NOT NULL; the row exactly as received |
 
@@ -285,7 +285,7 @@ uv run alembic history             # list them
 | `uv run python -m app.load` | Replaces customers and tickets with the 30 reference tickets in `data/tickets_db.csv` (Module 7), clearing comments and history too. It refuses while the app holds its own tickets (`T-1000`+) or comments; `--force` resets anyway. |
 | `uv run python -m app.seed` | Creates the bootstrap accounts from `config/users.json`, the six default categories, and **demo data**: titles, descriptions, priorities, categories and assignees for tickets that have no title yet, plus a few comments. Safe to run again; it never overwrites a ticket that already has a title. |
 | `uv run python -m app.seed --no-demo` | Accounts and categories only. |
-| `uv run python -m app.etl run <file>` | The ticket pipeline: validates a feed and upserts the accepted rows into tickets, with history entries and a run record. Owns the same four fields. See [PIPELINE_DOCUMENTATION.md](PIPELINE_DOCUMENTATION.md). |
+| `uv run python -m app.etl run <file>` | The ticket pipeline: validates a feed and upserts the accepted rows into tickets, with history entries and a run record. Owns the same four fields. See [pipeline.md](pipeline.md). |
 | `uv run python -m app.pipeline backfill --start 2026-12-14 --end 2026-12-16` | Module 12's pipeline: upserts landed changes into tickets. It owns only `customer_id`, `estimate_hours`, `opened_on` and `status`, so ticket-management fields survive every rerun. |
 
 ## 6. Transactions and integrity

@@ -77,18 +77,23 @@ ticket-management-system/
 ├── .gitignore                                   Keeps .env, databases, reports, state and landing data out of Git
 ├── alembic.ini                                  Alembic settings (Module 7)
 ├── README.md                                    How to install, configure, run and test
-├── MODULE_IMPLEMENTATION_PLAN.md                Module-by-module plan, decisions and evidence
-├── PROJECT_ARCHITECTURE.md                      This file
-├── DATABASE_DESIGN.md                           Tables, keys, rules, indexes, migrations
-├── API_DOCUMENTATION.md                         Every endpoint, with roles and examples
-├── LOGIC.md                                     How each feature works, with its files, functions and tables
-├── PIPELINE_DOCUMENTATION.md                    Running, monitoring and recovering the ticket pipeline
-├── DATA_CONTRACTS.md                            The feed rules as the pipeline enforces them
-├── PROJECT_GAP_ANALYSIS.md                      Course requirements against the project; gaps closed
+├── AGENTS.md                                    How contributors and coding agents work in this repository
+├── Dockerfile, compose*.yaml, .dockerignore     The image; the dev, staging and release stacks (Modules 26-29)
+│
+├── docs/
+│   ├── architecture.md                          This file
+│   ├── logic.md                                 How each feature works, with its files, functions and tables
+│   ├── api.md                                   Every endpoint, with roles and examples
+│   ├── database.md                              Tables, keys, rules, indexes, migrations
+│   ├── pipeline.md, data-contracts.md           Running the ticket pipeline; the feed rules it enforces
+│   ├── mastermind-ai.md                         The MasterMind AI chat and its local Ollama setup
+│   ├── api-spec-v1.md, specs/, tasks/           The v1 contract, feature specs and agent-sized tasks (Modules 14, 22-24)
+│   ├── discovery/, reviews/, capstone/          Notes on unfamiliar code, reviews, the capstone (Modules 23-25)
+│   ├── cloud/, container/, observability/, release/, incidents/   Operations records and the runbook (Modules 26-30)
+│   └── course/                                  Module-by-module plan, gap analysis and the Module 16-17 worksheets
 │
 ├── config/users.json                            Bootstrap accounts with hashed training passwords (Module 15)
 ├── contracts/tickets.md                         Data contract with the helpdesk export (Module 10)
-├── docs/api-spec-v1.md                          The v1 API specification (Module 14)
 │
 ├── data/                                        Course data sets
 │   ├── tickets.csv, tickets.json                Module 4 sample files
@@ -97,11 +102,11 @@ ticket-management-system/
 │   ├── tickets_clean.csv                        Output of app.clean, kept as the course asks (Module 9)
 │   ├── raw/                                     Messy export and the daily batch (Modules 9, 10)
 │   ├── inbox/, api/                             Files and API data to ingest (Module 11)
-│   ├── fixtures/tickets_api_landing.csv         Committed copy of the course's landing file (Module 12)
+│   ├── kit/tickets_api.csv                      The course's landing file; copy it to landing/ (Module 12)
 │   └── landing/                                 Working folder for landed data (not committed)
 │
 ├── sql/                                         q1–q7 (Module 6), recon/ (Module 8), transform/ (Module 9)
-├── migrations/                                  Alembic environment and seven versioned migrations
+├── migrations/                                  Alembic environment and the versioned migrations
 │
 ├── src/app/                                     The Python package
 │   ├── config.py                                Settings from the environment and .env (Module 2, extended)
@@ -142,28 +147,30 @@ ticket-management-system/
 │   │       └── routers/                         auth, users, tickets, categories, dashboard, pipeline
 │   └── web/                                     The browser UI (additional functionality)
 │       ├── index.html, favicon.svg              Single page shell
-│       ├── css/styles.css, css/portal.css       The web app's responsive styles; the support portal's blue-and-navy styles
+│       ├── css/                                 theme (shared colours), styles (web app), portal (support portal), mastermind (chat)
 │       └── js/
 │           ├── app.js, router.js                Start-up, navigation, hash routes with role guards
 │           ├── api.js, lookups.js               API client and session; cached categories and agents
-│           ├── ui.js, permissions.js            DOM helpers (text only), formatting, KPI cards, bar and column charts; UI-side permissions
-│           └── views/                           auth, dashboard, tickets, ticket-form, ticket-detail, users, profile, admin,
-│                                                pipeline (run history, run detail, rejected rows), assistant
+│           ├── ui.js, permissions.js            DOM helpers (text only), formatting, bar and line charts; UI-side permissions
+│           ├── mastermind.js, assistant-tools.js   The MasterMind AI chat and its Ask assistant and SLA risk tools
+│           ├── theme.js                         Light or dark before the first paint
+│           └── views/                           landing, auth, dashboard, tickets, ticket-form, ticket-detail, users, profile,
+│                                                admin, pipeline (run history, run detail, rejected rows)
 ├── src/app/ui/client.py, ui/streamlit_app.py    Module 16: the Streamlit UI's API client and its screens
 ├── src/app/reasoning.py                         Module 17: label, time split, features, baselines
 ├── src/app/ml/                                  Modules 18-19: features, pipeline, tracking, train, evaluate, serve
 ├── src/app/api/scoring.py, api/assistant.py     Modules 19 and 21: POST /api/v1/tickets/score, /api/v1/assistant/ask
 ├── src/app/llm/                                 Modules 20-21: chunking, search, rag, client, evals, tools, agent,
-│                                                guardrails, gateway, assistant, mcp_server, mcp_client
+│                                                guardrails, gateway, tracing, ollama_chat, mcp_server, mcp_client
 ├── data/history/, data/handbook/, data/golden.jsonl   Model history, the assistant's handbook, golden questions
-├── docs/problem-card.md, docs/activities/, docs/module16-reading/   Modules 16-17 worksheets
+├── docs/problem-card.md                         The model's problem card (Module 17)
 │
-├── tools/mock_api.py                            Local helpdesk API for ingestion (Module 11)
+├── prompts/, models/registry.json               The assistant's prompt versions; the model registry
+├── monitoring/, incidents/, deploy/             Drift data, an incident log, IAM policy and alert rules (Modules 27-29)
+├── tools/                                       mock_api (Module 11), linters, release, backup, incident and drift tools
 ├── tests/                                       pytest: course safety net (Module 5) + API, security, migrations, pipeline, UI wiring
 ├── e2e/                                         Browser tests (Playwright + axe-core), run apart from tests/: `uv run --group e2e pytest e2e`
-├── check_*.py                                   The course's self-checkers, one per lab (Modules 3–20);
-│                                                check_assistant.py and checkpoint.py for Module 21 (written here)
-└── review_v02.py                                The Gate 2 pipeline review (Module 13)
+└── checks/                                      The course's self-checkers, checkpoint.py and review_v02.py (see checks/README.md)
 ```
 
 Generated at run time and never committed (`data/stage/runs/` holds each pipeline run's checkpoint files): `db/`, `reports/`, `state/`, `data/landing/`, `data/stage/`,

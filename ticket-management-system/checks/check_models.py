@@ -4,7 +4,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent / "src"))
+sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from app import models            # noqa: E402
 from app.sample_data import ROWS, EXPECTED, APP, CLASS_NAME, FIELDS  # noqa: E402

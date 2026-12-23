@@ -1,5 +1,5 @@
 from pathlib import Path
-import csv,json,re,sys,hashlib,os
+import csv,hashlib,json,re
 D=Path(__file__).resolve().parent/"ticketfit"
 D.mkdir(exist_ok=True)
 MODEL=next((Path.home()/".ollama/models/blobs").glob("sha256-dde5aa3fc5ff*"))

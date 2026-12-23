@@ -7,17 +7,17 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
 db/
 outbox/
 logs/
 tests/
+e2e/
+checks/
 docs/
 ui/
-demo/
 *.md
-# This repository also holds the lab kits and local model / LLM files: none of them belong in the image
-module*-lab-kit/
-module*-lab-kit.zip
+# Local model and LLM files: none of them belong in the image
 mlflow.db
 mlruns/
 mlartifacts/
