@@ -158,3 +158,25 @@ def test_assistant_tools_in_chat(client, as_user, monkeypatch, tmp_path):
     assert client.post(BASE + "/chat", headers=requester, json={"message": "SLA risk"}).status_code == 403
     risk = ask(client, admin, "Score SLA risk for T-101")
     assert risk["tool"] == "risk" and risk["estimate"] is not None
+
+
+def test_social_chat_does_not_trigger_troubleshooting(client, as_user):
+    headers = as_user("uma")
+    for message, expected in [("hii", "Hi!"), ("Hey!!", "Hi!"), ("how are you?", "thanks"),
+                              ("namaste", "Hello"), ("thank you!", "welcome"), ("help", "MasterMind")]:
+        reply = ask(client, headers, message, issue="VPN drops")
+        assert expected in reply["text"]
+        assert not reply["stream"] and not reply.get("offer") and not reply.get("preview")
+    assert ask(client, headers, "Hi, show my pending tickets")["link"] == "tickets"
+
+
+def test_english_ticketbot_safety(client, as_user):
+    for line in ("I have submitted your request.", "Please provide your password.",
+                 "Your ticket is open.", "Mein aapki madad karunga.", "I guarantee a fix."):
+        assert not ollama_chat.safe_line(line)
+    assert ollama_chat.safe_line("Could you tell me when this started?")
+    reply = ask(client, as_user("uma"), "Is my ticket resolved if I only saw a preview?")
+    assert "no change" in reply["text"] and not reply.get("preview")
+    secret = ask(client, as_user("uma"), "My screenshot shows a recovery code. Can I attach it?")
+    assert "private" in secret["text"] and not secret["stream"] and not secret.get("offer")
+    assert not ollama_chat.safe_line("Describe the recovery code in the screenshot.")
