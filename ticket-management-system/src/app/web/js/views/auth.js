@@ -1,7 +1,7 @@
 // Sign in and registration.
 import { api, displayName, session } from "../api.js";
 import { navigate } from "../router.js";
-import { clearErrors, field, formValues, h, showFormError, showProblems, submitting, toast } from "../ui.js";
+import { clearErrors, field, formValues, h, icon, showFormError, showProblems, submitting, toast } from "../ui.js";
 
 const USERNAME = /^[a-z0-9][a-z0-9_.-]{2,29}$/;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -29,6 +29,32 @@ export function passwordProblem(password) {
   return null;
 }
 
+// The stage behind the sign-in and registration cards: drifting light and tickets rising past, all decorative.
+function authStage(card, tagline) {
+  return h("div", { class: "auth-stage" },
+    h("div", { class: "auth-backdrop", "aria-hidden": "true" },
+      ["one", "two", "three"].map((name) => h("span", { class: `auth-glow ${name}` })),
+      h("div", { class: "auth-tickets" }, Array.from({ length: 9 }, () => h("span", { class: "auth-ticket" }, icon("ticket", 28))))),
+    h("div", { class: "auth-wrap" }, card),
+    h("p", { class: "auth-tagline" }, tagline));
+}
+
+function authCard(title, subtitle, ...content) {
+  return h("div", { class: "card auth-card" },
+    h("div", { class: "auth-head" },
+      h("span", { class: "auth-logo", "aria-hidden": "true" }, icon("ticket", 30)),
+      h("h1", {}, title),
+      h("p", { class: "muted" }, subtitle)),
+    ...content);
+}
+
+// A rejected try shakes the card once; it starts again on every failed try.
+function shake(card) {
+  card.classList.remove("shake");
+  void card.offsetWidth;
+  card.classList.add("shake");
+}
+
 export function loginView({ view, query }) {
   const button = h("button", { class: "primary", type: "submit" }, "Sign in");
   const form = h("form", { class: "form", novalidate: true },
@@ -36,14 +62,11 @@ export function loginView({ view, query }) {
     field("Password", h("input", { name: "password", type: "password", autocomplete: "current-password", required: true })),
     button);
   const reason = query.get("reason");
-  view.append(h("div", { class: "auth-wrap" },
-    h("div", { class: "auth-art", "aria-hidden": "true" }, h("img", { src: "ticket.svg", alt: "" })),
-    h("div", { class: "card" },
-      h("h1", {}, "Sign in"),
-      h("p", { class: "muted" }, "Track and resolve support tickets."),
-      reason ? h("div", { class: "notice warning" }, reason) : null,
-      form,
-      h("p", { class: "small muted" }, "No account yet? ", h("a", { href: "#/register" }, "Create one")))));
+  const card = authCard("Sign in", "Welcome back. Track and resolve support tickets.",
+    reason ? h("div", { class: "notice warning" }, reason) : null,
+    form,
+    h("p", { class: "small muted auth-switch" }, "No account yet? ", h("a", { href: "#/register" }, "Create one")));
+  view.append(authStage(card, "Track every ticket · Meet SLA targets · Ask MasterMind AI"));
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -51,9 +74,9 @@ export function loginView({ view, query }) {
     const values = formValues(form);
     const problems = { username: values.username ? null : "Enter your username.",
       password: values.password ? null : "Enter your password." };
-    if (showProblems(form, problems)) return;
+    if (showProblems(form, problems)) { shake(card); return; }
     try {
-      const result = await submitting(button, () => api("/auth/login", { method: "POST", body: values }));
+      const result = await submitting(button, () => api("/auth/login", { method: "POST", body: values }), "Signing in…");
       session.save(result.access_token, result.user);
       toast(`Welcome, ${displayName(result.user)}`);
       const next = query.get("next");
@@ -63,6 +86,7 @@ export function loginView({ view, query }) {
         error.message = `${error.message} (about ${Math.ceil(Number(error.retryAfter) / 60)} min).`;
       }
       showFormError(form, error);
+      shake(card);
     }
   });
 }
@@ -78,13 +102,10 @@ export function registerView({ view }) {
       { hint: "At least 8 characters, with a letter and a digit" }),
     field("Confirm password", h("input", { name: "confirm", type: "password", autocomplete: "new-password", required: true })),
     button);
-  view.append(h("div", { class: "auth-wrap" },
-    h("div", { class: "auth-art", "aria-hidden": "true" }, h("img", { src: "ticket.svg", alt: "" })),
-    h("div", { class: "card" },
-      h("h1", {}, "Create an account"),
-      h("p", { class: "muted" }, "Raise tickets and follow their progress."),
-      form,
-      h("p", { class: "small muted" }, "Already registered? ", h("a", { href: "#/login" }, "Sign in")))));
+  const card = authCard("Create an account", "Raise tickets and follow their progress.",
+    form,
+    h("p", { class: "small muted auth-switch" }, "Already registered? ", h("a", { href: "#/login" }, "Sign in")));
+  view.append(authStage(card, "One account for your requests, their progress and every reply"));
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -99,15 +120,16 @@ export function registerView({ view }) {
       password: passwordProblem(values.password),
       confirm: values.confirm === values.password ? null : "The passwords do not match.",
     };
-    if (showProblems(form, problems)) return;
+    if (showProblems(form, problems)) { shake(card); return; }
     const { confirm, ...body } = values;
     try {
-      const result = await submitting(button, () => api("/auth/register", { method: "POST", body }));
+      const result = await submitting(button, () => api("/auth/register", { method: "POST", body }), "Creating your account…");
       session.save(result.access_token, result.user);
       toast(`Welcome, ${displayName(result.user)}. Your account is ready`);
       navigate("#/dashboard");
     } catch (error) {
       showFormError(form, error);
+      shake(card);
     }
   });
 }

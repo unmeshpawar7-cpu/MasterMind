@@ -43,6 +43,10 @@ const MY_WORK = {
     agent: "New or in progress, and you did not write the last comment", other: "Pending: the support team needs your answer" },
 };
 
+// Warning colours only when there is something to warn about: a zero sits on a quiet card.
+const ALERT_TONES = new Set(["red", "amber"]);
+const toneFor = (tone, value) => (value === 0 && ALERT_TONES.has(tone) ? "quiet" : tone);
+
 const ticketHref = (id) => `#/tickets/${encodeURIComponent(id)}`;
 const linkFor = (query) => (query ? `#/tickets?${new URLSearchParams(query)}` : null);
 const percentOf = (value, total) => (total ? `${Math.round((value / total) * 100)}%` : "0%");
@@ -62,16 +66,29 @@ export function activityList(items, { showTicket = true } = {}) {
     h("span", { class: "muted small" }, timeEl(item.created_at)))));
 }
 
-// The latest changes in the period, one row each, with the ticket as it is now (a deleted ticket has no current details).
+// One person's changes to a ticket within the same minute read as one row: "created the ticket · assigned to yash".
+function foldActivity(items) {
+  const rows = [];
+  for (const item of items) {                           // newest first
+    const row = rows.at(-1);
+    if (row && row.ticket_id === item.ticket_id && JSON.stringify(row.actor) === JSON.stringify(item.actor)
+      && Date.parse(row.created_at) - Date.parse(item.created_at) < 60_000) row.steps.unshift(item);
+    else rows.push({ ...item, steps: [item] });
+  }
+  return rows;
+}
+
+// The latest changes in the period, with the ticket as it is now (a deleted ticket has no current details).
 function activityTable(items, tickets) {
   if (!items.length) return emptyState("No activity in this period matches these filters.");
   const cell = (label, ...content) => h("td", { "data-label": label }, ...content);
   return h("div", { class: "table-wrap" }, h("table", { class: "responsive activity-table" },
     h("thead", {}, h("tr", {}, ["Ticket", "Title and activity", "Status", "Priority", "Assigned to", "When", "Action"]
       .map((name) => h("th", { scope: "col" }, name)))),
-    h("tbody", {}, items.map((item) => {
+    h("tbody", {}, foldActivity(items).map((item) => {
       const ticket = tickets[item.ticket_id];
-      const what = h("span", { class: "muted" }, h("strong", {}, personName(item.actor, "System")), " ", describeActivity(item));
+      const steps = item.steps.flatMap((step, n) => (n ? [" · ", describeActivity(step)] : [describeActivity(step)]));
+      const what = h("span", { class: "muted" }, h("strong", {}, personName(item.actor, "System")), " ", steps);
       return h("tr", {},
         h("td", { class: "id", "data-label": "Ticket" }, ticket ? h("a", { href: ticketHref(item.ticket_id) }, item.ticket_id) : item.ticket_id),
         h("td", { class: "title-cell" }, ticket ? h("a", { href: ticketHref(item.ticket_id) }, ticket.title) : h("em", {}, "Deleted ticket"), what),
@@ -96,13 +113,13 @@ const previousText = (p) => (p.days === 1 ? "the day before" : `the previous ${p
 
 // "▲ 25% vs the previous 30 days", coloured by whether the change is good; it opens the earlier period's list.
 function trend(kpi, period) {
-  if (kpi.previous === null || kpi.previous === undefined) {
-    return h("span", { class: "kpi-trend neutral" }, "All time: nothing earlier to compare");
+  if (!kpi.previous) {                                  // all time, or nothing earlier of this kind: no arrow
+    return kpi.previous === 0 && kpi.value ? h("span", { class: "kpi-trend neutral" }, `None in ${previousText(period)}`) : null;
   }
   const diff = kpi.value - kpi.previous;
   const dir = diff > 0 ? "up" : diff < 0 ? "down" : "flat";
   const tone = !kpi.better || dir === "flat" ? "neutral" : dir === kpi.better ? "good" : "bad";
-  const amount = dir === "flat" ? "No change" : kpi.previous ? `${Math.round((Math.abs(diff) / kpi.previous) * 100)}%` : "from 0";
+  const amount = dir === "flat" ? "No change" : `${Math.round((Math.abs(diff) / kpi.previous) * 100)}%`;
   return h("span", { class: `kpi-trend ${tone}` },
     countLink(kpi.previous, kpi.previous_query, { class: "kpi-trend-link", title: `${kpi.previous.toLocaleString()} in ${previousText(period)}` },
       dir === "flat" ? null : h("span", { "aria-hidden": "true" }, dir === "up" ? "▲ " : "▼ "),
@@ -113,6 +130,7 @@ function trend(kpi, period) {
 }
 
 function sparkFor(kpi) {
+  if (!kpi.spark.some((p) => p.value)) return null;     // a flat line at zero says nothing
   return sparkline(kpi.spark.map((p) => ({ ...p, tip: `${dayText(p.day, { weekday: "short", day: "numeric", month: "short" })}: ${p.value}` })),
     { label: "Of these, created on each of the last 7 days" });
 }
@@ -129,7 +147,9 @@ export async function dashboardView(ctx) {
     icon("refresh", 16), "Refresh");
   const myWork = h("section", { class: "my-work", "aria-labelledby": "my-work-title" });
   const filterBar = h("section", { class: "card filter-bar dash-filters", "aria-label": "Dashboard date range and filters" });
-  const summary = h("div", { class: "stack", dataset: { part: "summary" } }, summarySkeleton());
+  const overviewTitle = h("h2", { class: "section-title", id: "overview-title" }, "Overview");
+  const summary = h("section", { class: "stack", "aria-labelledby": "overview-title", dataset: { part: "summary" } },
+    overviewTitle, summarySkeleton());
   const analyticsTitle = h("h2", { class: "section-title", id: "analytics-title" }, "Ticket analytics");
   const analytics = h("section", { class: "stack", "aria-labelledby": "analytics-title", dataset: { part: "analytics" } },
     analyticsTitle, analyticsSkeleton());
@@ -154,13 +174,14 @@ export async function dashboardView(ctx) {
   } } }, "Clear filters");
   const chips = h("div", { class: "filter-chips", "aria-label": "Active filters" });
   const showing = h("span", { class: "muted small", "aria-live": "polite" });
+  const chipsRow = h("div", { class: "filter-row", hidden: true }, chips);
   filterBar.append(
     h("div", { class: "range-row" }, h("span", { class: "filter-title" }, icon("calendar", 18), "Period"),
-      h("div", { class: "range-buttons", role: "group", "aria-label": "Date range" }, rangeButtons), customForm),
+      h("div", { class: "range-buttons", role: "group", "aria-label": "Date range" }, rangeButtons), customForm, showing),
     h("div", { class: "filter-row" }, h("span", { class: "filter-title" }, icon("filter", 18), "Filters"),
       Object.keys(FILTERS).map((key) => h("label", { class: "filter-field" }, h("span", {}, FILTERS[key]), controls[key])),
       clearButton),
-    h("div", { class: "filter-row" }, chips, showing));
+    chipsRow);
 
   function buildCustomForm() {
     const today = todayIso();
@@ -228,6 +249,7 @@ export async function dashboardView(ctx) {
     customForm.fields.error.textContent = "";
     const active = Object.keys(FILTERS).filter((key) => state[key]);
     clearButton.disabled = !active.length;
+    chipsRow.hidden = !active.length;
     chips.replaceChildren(...active.map((key) => {
       const option = [...controls[key].options].find((o) => o.value === state[key]);
       const text = `${FILTERS[key]}: ${option ? option.textContent : state[key]}`;
@@ -244,7 +266,7 @@ export async function dashboardView(ctx) {
     showFilters();
     const query = apiQuery(state);
     if (!quiet) {
-      clear(summary, summarySkeleton());
+      clear(summary, overviewTitle, summarySkeleton());
       clear(analytics, analyticsTitle, analyticsSkeleton());
     }
     const [summaryResult, analyticsResult] = await Promise.allSettled([
@@ -253,7 +275,7 @@ export async function dashboardView(ctx) {
     if (!ctx.isCurrent() || mine !== request) return;
     const focus = rememberFocus(view);
     if (summaryResult.status === "fulfilled") showSummary(summaryResult.value);
-    else if (!quiet || !summary.dataset.loaded) clear(summary, errorState(summaryResult.reason, () => load()));
+    else if (!quiet || !summary.dataset.loaded) clear(summary, overviewTitle, errorState(summaryResult.reason, () => load()));
     if (analyticsResult.status === "fulfilled") showAnalytics(analyticsResult.value);
     else if (!quiet || !analytics.dataset.loaded) clear(analytics, analyticsTitle, errorState(analyticsResult.reason, () => load()));
     restoreFocus(view, focus);
@@ -275,7 +297,7 @@ export async function dashboardView(ctx) {
       + `${filtered ? " match these filters" : ""}`;
     if (!viewer) clear(myWork, ...myWorkPanel(data.my_work));
     summary.dataset.loaded = "true";
-    clear(summary, ...summarySections(data, filtered));
+    clear(summary, overviewTitle, ...summarySections(data, filtered));
   }
 
   function showAnalytics(data) {
@@ -292,11 +314,10 @@ export async function dashboardView(ctx) {
 
   view.replaceChildren(
     h("header", { class: "dash-head" },
-      h("p", { class: "eyebrow" }, "Dashboard"),
-      greeting,
-      h("p", { class: "muted" }, !session.hasRole("viewer") ? "Your tickets at a glance." : "Every ticket in the system at a glance."),
+      h("div", { class: "dash-title" }, greeting,
+        h("p", { class: "muted" }, !session.hasRole("viewer") ? "Your tickets at a glance." : "Every ticket in the system at a glance.")),
       h("div", { class: "dash-actions" },
-        h("a", { class: "button primary", href: "#/tickets/new" }, "New ticket"),
+        h("a", { class: "button primary dash-new", href: "#/tickets/new" }, "New ticket"),
         h("span", { class: "dash-refresh" }, updated, refreshButton))),
     viewer ? null : myWork,
     filterBar,
@@ -315,7 +336,7 @@ function myWorkPanel(work) {
     h("h2", { class: "section-title", id: "my-work-title" }, "My work"),
     h("div", { class: "my-work-items" }, work.items.map((item) => {
       const meta = MY_WORK[item.key];
-      return h("div", { class: `work-item kpi tone-${meta.tone}`, dataset: { work: item.key } },
+      return h("div", { class: `work-item kpi tone-${toneFor(meta.tone, item.value)}`, dataset: { work: item.key } },
         h("span", { class: "kpi-icon" }, icon(meta.icon)),
         h("div", { class: "work-text" }, countLink(item.value, item.query, { class: "kpi-link work-label" }, meta.label),
           h("span", { class: "kpi-sub" }, agent ? meta.agent : meta.other)),
@@ -330,24 +351,27 @@ function summarySections(data, filtered) {
   const s = data.by_status;
   const total = data.counts.total;
   const base = `${mine ? "your " : filtered ? "" : "all "}${filtered ? "filtered " : ""}tickets`;
+  const earlier = data.kpis[0].previous;               // tickets in the period before: null for all time
   const cards = data.kpis.map((kpi) => {
     const meta = KPIS[kpi.key] || { label: kpi.key, icon: "inbox", tone: "slate" };
     const sub = kpi.key === "total"
       ? `${data.counts.open.toLocaleString()} unresolved · ${(s.resolved + s.closed).toLocaleString()} resolved or closed`
       : `${percentOf(kpi.value, total)} of ${base} · ${meta.meaning}`;
-    return h("div", { class: `kpi tone-${meta.tone}`, dataset: { kpi: kpi.key } },
+    return h("div", { class: `kpi tone-${toneFor(meta.tone, kpi.value)}`, dataset: { kpi: kpi.key } },
       h("div", { class: "kpi-head" }, h("span", { class: "kpi-icon" }, icon(meta.icon)),
         countLink(kpi.value, kpi.query, { class: "kpi-label kpi-link" }, mine && meta.mineLabel ? meta.mineLabel : meta.label)),
       h("div", { class: "kpi-value-row" }, h("div", { class: "kpi-value" }, kpi.value.toLocaleString()), sparkFor(kpi)),
       h("div", { class: "kpi-sub" }, sub),
-      trend(kpi, period));
+      earlier ? trend(kpi, period) : null);
   });
   const rows = (chart, labels, colors) => chart.map((c) => ({ ...c, label: labels[c.key], color: colors[c.key], href: linkFor(c.query),
     selectable: Boolean(c.query) }));
   const span = period.range === "all" ? "" : ` (${dayText(period.from)} – ${dayText(period.to)})`;
   const sections = [
     h("p", { class: "muted small period-note" }, `Figures count tickets created in ${periodText(period)}${span}. `
-      + (period.range === "all" ? "" : `Arrows compare with ${previousText(period)}; `) + "the small lines show the last 7 days."),
+      + (period.range === "all" ? "" : earlier ? `Arrows compare with ${previousText(period)}. `
+        : `Arrows compare with ${previousText(period)}; none show, as no tickets were created then. `)
+      + "The small lines show the last 7 days."),
     h("section", { class: "kpis", "aria-label": "Ticket counts" }, cards),
     slaCard(data.sla, period),
   ];
@@ -379,7 +403,7 @@ function slaCard(slaData, period) {
     h("div", { class: "sla-states" }, slaData.states.map((st) => {
       const meta = SLA_STATES[st.key];
       const meaning = meta.meaning(slaData.at_risk_share);
-      return h("div", { class: `sla-state tone-${meta.tone}`, dataset: { sla: st.key } },
+      return h("div", { class: `sla-state tone-${toneFor(meta.tone, st.value)}`, dataset: { sla: st.key } },
         h("span", { class: `badge sla-badge sla-${st.key}` }, icon(meta.icon, 14), meta.label),
         countLink(st.value, st.query, { class: "sla-value", title: `${meta.label}: ${st.value} tickets, ${meaning}` }),
         h("span", { class: "muted small" }, meaning));
@@ -401,15 +425,15 @@ function analyticsSections(a) {
   const resolved = a.flow.reduce((sum, w) => sum + w.resolved.value, 0);
   const flowChart = created || resolved
     ? lineChart([
-      { name: "Created", color: "var(--series-1)", points: a.flow.map((w) => ({ ...w.created, tip: span(w.start, w.end) })) },
+      { name: "Created", color: "var(--c-new)", points: a.flow.map((w) => ({ ...w.created, tip: span(w.start, w.end) })) },
       { name: "Resolved", color: "var(--c-resolved)", points: a.flow.map((w) => ({ ...w.resolved, tip: span(w.start, w.end) })) },
     ], { labels: a.flow.map((w) => dayText(w.start)), label: `Created and resolved per ${per}`,
       summary: `${created.toLocaleString()} created and ${resolved.toLocaleString()} resolved or closed in the app in ${periodText(period)}.` })
     : emptyState(`Nothing was created or resolved in ${periodText(period)}.`);
   const backlog = a.backlog_trend;
-  const backlogPer = period.days <= 92 ? "day" : "week";
   const backlogChart = backlog.some((p) => p.value)
-    ? lineChart([{ name: "Unresolved", color: "var(--c-pending)", points: backlog.map((p) => ({ ...p, tip: dayText(p.day) })) }],
+    ? lineChart([{ name: "Unresolved", color: "var(--c-pending)",
+      points: backlog.map((p) => ({ ...p, tip: per === "week" ? `Week ending ${dayText(p.day)}` : dayText(p.day) })) }],
       { labels: backlog.map((p) => dayText(p.day)), label: "Unresolved tickets over time",
         summary: `${backlog[0].value.toLocaleString()} unresolved at the end of ${dayText(backlog[0].day)}, `
           + `${backlog.at(-1).value.toLocaleString()} at the end of ${dayText(backlog.at(-1).day)}.` })
@@ -429,10 +453,10 @@ function analyticsSections(a) {
         sub: r.average_seconds === null ? none : ["Mean, creation to first resolution · ", timed()] }),
       resolutionCard({ label: "Median time to resolve", value: formatDuration(r.median_seconds), icon: "median", tone: "violet",
         sub: r.median_seconds === null ? none : ["Half took less than this · ", timed()] })),
-    h("div", { class: "grid grid-2" },
+    h("div", { class: "grid grid-2 chart-grid" },
       chartCard(`Created vs resolved per ${per}`, `Tickets created, and first resolved or closed in the app, each ${per} · select a point to list them`,
         flowChart),
-      chartCard("Backlog trend", `Unresolved tickets at the end of each ${backlogPer} · select a point to list them`, backlogChart),
+      chartCard("Backlog trend", `Unresolved tickets at the end of each ${per} · select a point to list them`, backlogChart),
       chartCard("Workload by assignee", "Unresolved tickets per assignee",
         bars(a.workload, "Workload by assignee", "No unresolved tickets in this period.", "var(--series-1)")),
       chartCard("First response time", "Creation to the first comment by someone other than the requester"

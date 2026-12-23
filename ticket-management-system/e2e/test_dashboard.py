@@ -46,7 +46,7 @@ def test_every_number_on_the_page_opens_exactly_what_it_counts(page, base_url, u
     loaded(page)
     expect(page.get_by_label("Ticket counts").locator(".kpi")).to_have_count(8)
     links = page.eval_on_selector_all("[data-count][data-href]", "ns => ns.map(n => [n.dataset.href, Number(n.dataset.count)])")
-    assert len(links) > 30
+    assert len(links) >= 5        # my work, the cards and SLA; charts, sparklines and arrows add more where there is data
     seen: dict[str, set[int]] = {}
     for href, count in links:
         seen.setdefault(href, set()).add(count)
@@ -310,3 +310,20 @@ def test_the_form_refuses_an_opened_date_in_the_future(page, base_url):
     page.get_by_role("button", name="Create ticket").click()
     expect(page.get_by_text("The opened date cannot be in the future.")).to_be_visible()
     assert page.url.endswith("#/tickets/new")
+
+
+def test_zero_warnings_stay_quiet_and_arrows_need_an_earlier_period(page, base_url):
+    sign_in(page, "admin")
+    page.goto("/app/#/dashboard?range=all")
+    loaded(page)
+    data = api_get(base_url, "admin", "/api/v2/dashboard?range=all")
+    expect(page.locator(".kpi-trend")).to_have_count(0)                     # all time: nothing earlier to compare
+    states = {s["key"]: s["value"] for s in data["sla"]["states"]}
+    for key, value in states.items():
+        card = page.locator(f"[data-sla={key}]")
+        if key != "on_track":
+            expect(card).to_have_class(re.compile("tone-quiet" if value == 0 else "tone-(red|amber)"))
+    for card in page.locator(".tone-quiet").all():
+        assert card.locator(".kpi-value, .work-value, .sla-value").first.inner_text() == "0"
+    expect(page.locator(".activity-table")).not_to_contain_text("corrected the opened date")
+

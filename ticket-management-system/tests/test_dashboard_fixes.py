@@ -168,3 +168,33 @@ def test_resolved_or_closed_counts_imported_tickets_and_says_which_have_no_histo
     own = client.get(DASHBOARD, headers=uma).json()["by_status"]
     mine = client.get(ANALYTICS, headers=uma).json()["resolution"]
     assert mine["done_tickets"] == own["resolved"] + own["closed"]
+
+
+# ---------------------------------------------------------------- the dashboard review: weekly charts, quieter activity
+
+def test_periods_past_two_weeks_chart_by_week_and_the_backlog_follows(client, as_user):
+    agent = as_user("cleo")
+    week = client.get(ANALYTICS, headers=agent, params={"range": "7d"}).json()
+    assert week["period"]["unit"] == "day" and len(week["flow"]) == 7
+    assert [p["day"] for p in week["backlog_trend"]] == [f["end"] for f in week["flow"]]
+    month = client.get(ANALYTICS, headers=agent, params={"range": "30d"}).json()
+    flow = month["flow"]
+    assert month["period"]["unit"] == "week" and 5 <= len(flow) <= 6
+    assert flow[0]["start"] == month["period"]["from"] and flow[-1]["end"] == month["period"]["to"]
+    assert all(date.fromisoformat(f["start"]).weekday() == 0 for f in flow[1:])          # Monday to Sunday weeks
+    assert [p["day"] for p in month["backlog_trend"]] == [f["end"] for f in flow]
+    total = client.get(DASHBOARD, headers=agent, params={"range": "30d"}).json()["counts"]["total"]
+    assert sum(f["created"]["value"] for f in flow) == total
+
+
+def test_recent_activity_leaves_out_the_systems_data_clean_ups(engine, client, as_user):
+    agent = as_user("cleo")
+    with engine.begin() as conn:
+        conn.execute(update(tickets).where(tickets.c.ticket_id == "T-108").values(opened_on=date.today() + timedelta(days=5)))
+        assert fix_future_opened_dates(conn, date.today())
+    assert client.get(f"{TICKETS}/T-108/activity", headers=agent).json()[0]["action"] == "seeded"   # kept in its history
+    with engine.connect() as conn:
+        others = conn.execute(select(func.count()).select_from(ticket_activity)
+                              .where(ticket_activity.c.action != "seeded")).scalar_one()
+    recent = client.get(DASHBOARD, headers=agent, params={"range": "all"}).json()["recent_activity"]
+    assert len(recent) == min(10, others) and all(a["action"] != "seeded" for a in recent)

@@ -30,6 +30,8 @@ from app.schema import PRIORITIES, ROLE_NAMES, STATUSES, tickets, users
 RANGE_DAYS = {"today": 1, "7d": 7, "30d": 30, "90d": 90}
 MAX_DAYS = 731
 RECENT_ACTIVITY = 10
+DAILY_UP_TO = 14          # longer periods chart by week, so one busy day does not flatten the rest
+MAINTENANCE = ("seeded",)   # data clean-ups by the system: kept in each ticket's history, not shown as recent activity
 WEEKS = 8
 SPARK_DAYS = 7
 TOP_CUSTOMERS = 5
@@ -83,7 +85,7 @@ def resolve_period(f: DashboardFilters, today: date, earliest: date | None) -> d
     previous = None if f.range == "all" else (start - timedelta(days=days), start - timedelta(days=1))
     return {"range": f.range, "from": start, "to": end, "days": days,
             "previous_from": previous[0] if previous else None, "previous_to": previous[1] if previous else None,
-            "unit": "day" if days <= 31 else "week"}
+            "unit": "day" if days <= DAILY_UP_TO else "week"}
 
 
 def created_between(start: date, end: date) -> dict[str, str]:
@@ -157,7 +159,7 @@ class DashboardService:
             sql_filters = tickets_repo.simple_conditions(to_ticket_query(filters.params(), user["user_id"])[0])
             window = {} if filters.range == "all" else {"since": day_start(period["from"]),
                                                         "until": day_start(period["to"] + timedelta(days=1))}
-            recent, _ = activity_repo.recent(conn, limit=RECENT_ACTIVITY, reporter_id=mine,
+            recent, _ = activity_repo.recent(conn, limit=RECENT_ACTIVITY, reporter_id=mine, skip_actions=MAINTENANCE,
                                              ticket_where=tuple(sql_filters), **window)
             current = tickets_repo.by_ids(conn, sorted({r["ticket_id"] for r in recent}))
             categories = categories_repo.list_all(conn, include_inactive=False)
@@ -223,8 +225,7 @@ class DashboardService:
         flow = [{"start": a, "end": b, "created": counter.count(created_between(a, b)),
                  "resolved": counter.count({"resolved_from": a.isoformat(), "resolved_to": b.isoformat()},
                                            in_range=False)} for a, b in buckets(period)]
-        backlog_days = ([a for a, _ in buckets(period)] if period["days"] <= 92
-                        else [b for _, b in buckets({**period, "unit": "week"})])
+        backlog_days = [end for _, end in buckets(period)]       # the last day of each day or week
         backlog = [{"day": d, **counter.count({"backlog_on": d.isoformat()}, in_range=False)} for d in backlog_days]
 
         unresolved = [f for f in counter.in_range if f.status in OPEN_STATUSES]

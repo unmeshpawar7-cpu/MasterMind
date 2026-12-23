@@ -150,10 +150,10 @@ export function showFormError(form, error) {
   }
 }
 
-export async function submitting(button, work) {
+export async function submitting(button, work, busy = "Saving…") {
   const label = button.textContent;
   button.disabled = true;
-  button.textContent = "Saving…";
+  button.textContent = busy;
   try { return await work(); } finally { button.disabled = false; button.textContent = label; }
 }
 

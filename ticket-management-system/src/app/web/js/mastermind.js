@@ -1,7 +1,7 @@
 // Tab-local, bounded history. Discard every reference when the authenticated session changes.
 import { api, session } from "./api.js";
 import { h, clear, icon } from "./ui.js";
-import { askCard, riskCard } from "./views/assistant.js";
+import { askCard, riskCard } from "./assistant-tools.js";
 import { navigate } from "./router.js";
 
 // Only explicit navigation requests bypass chat. An issue description still needs a preview.
@@ -111,7 +111,7 @@ export function mount() {
     if (item.tool && session.hasRole("viewer")) {
       if (!item.panel) {
         const card = item.tool === "risk" ? riskCard(item.estimate) : askCard(true);
-        // The page and multiple messages can display the same form simultaneously.
+        // Several messages can show the same form at once, so each copy gets its own ids.
         const prefix = crypto.randomUUID() + "-";
         for (const control of card.querySelectorAll("[id]")) control.id = prefix + control.id;
         for (const label of card.querySelectorAll("label[for]")) label.htmlFor = prefix + label.htmlFor;
@@ -120,7 +120,7 @@ export function mount() {
           if (output.isConnected && output.childElementCount) output.scrollIntoView({ block: "nearest" });
         }).observe(output, { childList: true });
         item.panel = h("div", { class: "mm-msg mm-tool" }, card,
-          h("div", { class: "mm-meta" }, item.time, h("a", { href: "#/assistant" }, "Open Assistant page")));
+          h("div", { class: "mm-meta" }, item.time));
       }
       log.append(item.panel);
       log.scrollTop = Math.max(0, log.scrollHeight - Math.max(item.panel.offsetHeight, log.clientHeight));

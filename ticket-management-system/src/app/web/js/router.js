@@ -32,6 +32,8 @@ export function replaceQuery(params) {
   history.replaceState(null, "", `#${path}${text ? `?${text}` : ""}`);
 }
 
+let enterTimer = 0;
+
 export async function render() {
   const view = document.getElementById("view");
   const [path = "/", queryText = ""] = window.location.hash.slice(1).split("?");
@@ -52,6 +54,9 @@ export async function render() {
   const params = Object.fromEntries(r.keys.map((key, i) => [key, decodeURIComponent(m[i + 1])]));
   const ctx = { params, query: new URLSearchParams(queryText), view, isCurrent: () => token === current };
   clear(view);
+  view.classList.add("view-enter");                       // the new page fades in once; redraws inside it do not
+  clearTimeout(enterTimer);
+  enterTimer = setTimeout(() => view.classList.remove("view-enter"), 1500);
   view.focus({ preventScroll: true });
   window.scrollTo(0, 0);
   await r.view(ctx);

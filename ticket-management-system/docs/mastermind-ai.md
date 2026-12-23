@@ -61,7 +61,7 @@ The browser suite uses installed Edge on this Windows machine. Tests use disposa
 
 ## Assistant tools in chat
 
-Viewers, agents and admins can choose **Ask assistant** for the original read-only question form, including example questions, source IDs, tool names, redactions and trace details. This widget uses the local tool gateway and local handbook embeddings even if a separate provider is configured on the Assistant page. The existing trace settings apply to these questions. Requesters use the permission-scoped chat and handbook search.
+Viewers, agents and admins can choose **Ask assistant** for the original read-only question form, including example questions, source IDs, tool names, redactions and trace details. This widget uses the local tool gateway and local handbook embeddings even if a separate provider is configured for `/api/v1/assistant/ask`. The existing trace settings apply to these questions. Requesters use the permission-scoped chat and handbook search.
 
 Use **SLA risk** or type **Score SLA risk for T-101**. Review the six inputs before scoring. The ticket supplies estimated hours when a ticket is specified. Other starting values are editable examples. The score estimates risk using the course history and does not establish a breach or change the ticket. On a new installation run these commands from ticket-management-system before scoring.
 

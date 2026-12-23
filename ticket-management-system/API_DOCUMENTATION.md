@@ -232,14 +232,14 @@ Usernames listed in `config/users.json` are reserved for those bootstrap account
 lists exactly those 12 tickets. `query` is `null` (and `value` 0) when the filters rule the figure out.
 
 `/dashboard` returns `scope` (`all`, or `mine` for requesters), `filters`, `period` (`from`, `to`, `days`, `previous_from`,
-`previous_to`, `unit`: `day` up to 31 days, else `week`), `generated_at`, `me`, `counts` and `by_status` / `by_priority`
+`previous_to`, `unit`: `day` up to 14 days, else `week`), `generated_at`, `me`, `counts` and `by_status` / `by_priority`
 (plain numbers, as before), `kpis` (each with `previous`, `previous_query` for the period just before, `better`: `up`,
 `down` or `null`, and `spark`: the last 7 days), `status_chart`, `priority_chart`, `sla` (`targets`, `at_risk_share`,
 `states`), `my_work` (`role`, `items`; not narrowed by the filters or range), `options` (categories, assignees,
-customers for the filter lists), `recent_activity` (10, in the range) and `tickets`.
+customers for the filter lists), `recent_activity` (10, in the range, leaving out the system's `seeded` data clean-ups) and `tickets`.
 
 `/dashboard/analytics` returns `period`, `flow` (per day or week: `created`, `resolved`), `backlog_trend` (unresolved at
-the end of each day; weekly past 92 days), `workload`, `first_response` (`buckets`, `responded`, `median_seconds`),
+the end of each day or week, as `flow`), `workload`, `first_response` (`buckets`, `responded`, `median_seconds`),
 `top_customers` (5), `backlog_age`, `by_category`, `resolution` (as before, plus `done_query`, `imported_query`,
 `timed_query`) and the earlier `weeks` (8 × `week_start`, `created`, `resolved`). Requesters: own tickets only.
 

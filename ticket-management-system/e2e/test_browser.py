@@ -29,6 +29,15 @@ def test_dashboard_figures_and_filters_match_the_api(page, base_url):
     expect(total).to_have_text(f"{both['counts']['total']:,}")
 
 
+def test_the_assistant_lives_only_in_the_chat(page):
+    sign_in(page, "admin")
+    expect(page.locator("nav").get_by_role("link", name="Assistant", exact=True)).to_have_count(0)
+    page.goto("/app/#/assistant")
+    expect(page).to_have_url(re.compile(r"#/dashboard$"))
+    page.locator(".mm-launch").click()
+    expect(page.locator(".mm-suggestions").get_by_text("Ask assistant")).to_be_visible()
+
+
 def test_a_requester_sees_only_their_own_work(page, base_url):
     sign_in(page, "uma")
     mine = api_get(base_url, "uma", "/api/v2/dashboard?range=30d")

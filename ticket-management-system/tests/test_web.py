@@ -18,8 +18,19 @@ def test_ui_page_and_policy(client):
     assert r.status_code == 200 and '<script type="module" src="js/app.js">' in r.text
     policy = r.headers["content-security-policy"]
     assert "script-src 'self'" in policy and "frame-ancestors 'none'" in policy and "unsafe" not in policy
-    for asset in ("css/styles.css", "js/app.js", "favicon.svg"):
+    for asset in ("css/theme.css", "css/styles.css", "js/app.js", "favicon.svg"):
         assert client.get(f"/app/{asset}").status_code == 200
+
+
+def test_one_theme_serves_the_portal_the_app_and_the_chat(client):
+    """The landing page and the app once used different colours: the brand now lives in theme.css alone."""
+    for page in ("/", "/help", "/app/"):
+        html = client.get(page).text
+        assert html.index("css/theme.css") < html.index("css/portal.css" if page != "/app/" else "css/styles.css"), page
+    for sheet in ("styles.css", "portal.css", "mastermind.css"):
+        text = (WEB_DIR / "css" / sheet).read_text(encoding="utf-8").lower()
+        for colour in ("#2563eb", "#1d4ed8", "#0f1e3d", "#047857", "#087f8c", "#00a651", "#5229ce"):
+            assert colour not in text, f"{sheet} sets {colour}: take brand colours from theme.css"
 
 
 def test_browsers_revalidate_the_ui_so_releases_never_mix(client):
@@ -49,3 +60,14 @@ def test_index_has_no_inline_script_or_style():
     html = Path(WEB_DIR / "index.html").read_text(encoding="utf-8")
     assert "<style" not in html and "style=" not in html
     assert all("src=" in tag for tag in re.findall(r"<script[^>]*>", html))
+
+
+def test_every_stylesheet_closes_each_block():
+    """One missing closing brace once left the rest of styles.css inside a phone-only @media block."""
+    for sheet in sorted((WEB_DIR / "css").glob("*.css")):
+        text = re.sub(r"/\*.*?\*/", "", sheet.read_text(encoding="utf-8"), flags=re.S)
+        depth = 0
+        for char in text:
+            depth += (char == "{") - (char == "}")
+            assert depth >= 0, f"{sheet.name}: a }} closes a block that was never opened"
+        assert depth == 0, f"{sheet.name}: {depth} block(s) never closed"

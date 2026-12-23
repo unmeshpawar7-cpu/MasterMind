@@ -116,3 +116,26 @@ def test_portal_fits_a_phone_with_services_in_two_columns(page):
     page.goto("/")
     first, second = (page.locator(".pt-service").nth(i).bounding_box() for i in range(2))
     assert first["y"] == second["y"] and second["x"] > first["x"]
+
+
+@pytest.mark.parametrize("width,height", [(1366, 768), (1887, 900)])
+def test_sign_in_is_one_simple_form_that_leads_into_the_app(page, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    page.goto("/")
+    page.locator(".pt-header").get_by_role("link", name="Sign in").click()
+    expect(page).to_have_url(re.compile(r"/app/#/login$"))
+    expect(page.locator("main img")).to_have_count(0)
+    card = page.locator(".auth-wrap").bounding_box()
+    button = page.get_by_role("button", name="Sign in").bounding_box()
+    assert card["width"] <= 460 and button["y"] + button["height"] <= height, (card, button)
+    expect(page.locator(".auth-backdrop")).to_have_attribute("aria-hidden", "true")     # the animation is decoration
+    page.get_by_label("Username").fill("uma")
+    page.get_by_label("Password").fill("not-her-password-1")
+    page.get_by_role("button", name="Sign in").click()
+    expect(page.get_by_role("alert")).to_be_visible()
+    expect(page.locator(".auth-card")).to_have_class(re.compile(r"\bshake\b"))
+    page.get_by_label("Username").fill("uma")
+    page.get_by_label("Password").fill(PASSWORDS["uma"])
+    page.get_by_role("button", name="Sign in").click()
+    expect(page).to_have_url(re.compile(r"#/dashboard$"))
+    expect(page.locator(".kpi").first).to_be_visible()

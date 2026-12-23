@@ -392,7 +392,7 @@ class PeriodOut(BaseModel):
     days: int
     previous_from: date | None
     previous_to: date | None
-    unit: Literal["day", "week"] = Field(description="How the time charts group the period")
+    unit: Literal["day", "week"] = Field(description="How the time charts group the period: by day up to 14 days, else by week")
 
 
 class SlaOut(BaseModel):

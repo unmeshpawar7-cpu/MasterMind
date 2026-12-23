@@ -12,6 +12,7 @@ from app.api.mastermind import router as chat_router
 from app.api.security import require_role
 from app.llm.agent import OfflineAgentLLM, run
 from app.llm.chunking import build_chunks
+from app.llm.client import LLMUnavailable
 from app.llm.gateway import BudgetExceeded, Gateway, from_env
 from app.llm.guardrails import check_input, check_output, redact_pii
 from app.llm.search import Retriever
@@ -76,6 +77,9 @@ def ask_assistant(body: AskIn, request: Request, local_only: bool = False) -> di
     except BudgetExceeded as err:
         record({"trace_id": trace_id, "outcome": "over budget", "question": question})
         raise HTTPException(status_code=429, detail=str(err)) from None
+    except LLMUnavailable as err:
+        record({"trace_id": trace_id, "outcome": "model unavailable", "reason": str(err), "question": question})
+        raise HTTPException(status_code=503, detail=f"Assistant unavailable: {err}") from None
     answer, out_verdict = check_output(result.answer, template)
     calls = gateway.calls[first:]
     cost = round(sum(c["cost"] for c in calls), 6)

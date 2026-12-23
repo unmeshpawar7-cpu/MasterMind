@@ -3,7 +3,6 @@ import { api, displayName, refreshUser, session } from "./api.js";
 import { navigate, route, start } from "./router.js";
 import { ROLE_LABELS, clear, h, toast } from "./ui.js";
 import { adminView } from "./views/admin.js";
-import { assistantView } from "./views/assistant.js";
 import { loginView, registerView } from "./views/auth.js";
 import { landingView } from "./views/landing.js";
 import { dashboardView } from "./views/dashboard.js";
@@ -23,7 +22,6 @@ route("/tickets", ticketsView, { title: "Tickets" });
 route("/tickets/new", ticketFormView, { title: "New ticket" });
 route("/tickets/:id", ticketDetailView, { title: "Ticket" });
 route("/tickets/:id/edit", ticketFormView, { title: "Edit ticket" });
-route("/assistant", assistantView, { role: "viewer", title: "Assistant" });
 route("/profile", profileView, { title: "Profile" });
 route("/admin", adminView, { role: "admin", title: "Admin dashboard" });
 route("/admin/users", usersView, { role: "admin", title: "Users" });
@@ -71,7 +69,6 @@ function renderNav(path = window.location.hash.slice(1).split("?")[0]) {
         "aria-current": path === "/register" ? "page" : null }, "Register"));
   } else {
     const links = [["/dashboard", "Dashboard"], ["/tickets", "Tickets"], ["/tickets/new", "New ticket"]];
-    if (session.hasRole("viewer")) links.push(["/assistant", "Assistant"]);
     if (session.hasRole("admin")) links.push(["/admin", "Admin"], ["/admin/users", "Users"], ["/admin/pipeline", "Pipeline"]);
     links.push(["/profile", "Profile"]);
     clear(nav,

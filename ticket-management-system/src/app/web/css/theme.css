@@ -1,0 +1,48 @@
+/* One brand for the whole application. The support portal (/ and /help), the signed-in app (/app) and the
+   MasterMind AI chat all load this file first, so a colour changed here changes everywhere.
+   Contrast on white: brand 5.2:1 (fills with white text), brand-ink 6.7:1 (text and links), cta 5.5:1. */
+:root {
+  /* Brand: royal blue for actions and the menu band, deep navy for banners and footers, green only for the main call to action. */
+  --brand: #2563eb;
+  --brand-hover: #1d4ed8;
+  --brand-ink: #1d4ed8;
+  --brand-soft: #eaf1ff;
+  --brand-line: #c7d7fe;
+  --brand-deep: #0f1e3d;
+  --brand-rgb: 37, 99, 235;          /* for tinted shadows and glows: rgba(var(--brand-rgb), .3) */
+  --deep-rgb: 15, 30, 61;
+  --on-deep: #dbe5f7;                /* text on navy */
+  --on-deep-2: #a9bde0;
+  --cta: #047857;
+  --cta-hover: #065f46;
+  --cta-ink: #065f46;
+  --cta-soft: #e7f6ef;
+  --cta-line: #b7e4cf;
+  --cta-rgb: 4, 120, 87;
+
+  /* Neutrals */
+  --bg: #f4f6fb;
+  --surface: #ffffff;
+  --surface-2: #f7f9fc;
+  --border: #e1e6ef;
+  --text: #0f172a;
+  --text-2: #4b5568;
+
+  /* Shape, depth and type */
+  --radius: 14px;
+  --radius-sm: 10px;
+  --shadow: 0 1px 2px rgba(15, 30, 61, .05), 0 2px 6px rgba(15, 30, 61, .06);
+  --shadow-hover: 0 10px 28px rgba(15, 30, 61, .12);
+  --shadow-lg: 0 1px 2px rgba(15, 30, 61, .06), 0 8px 24px rgba(15, 30, 61, .08);
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Motion: one easing and two speeds, so every animation moves alike */
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --fast: .18s;
+  --slow: .45s;
+}
+
+/* Plain text never shows a blinking typing cursor, even with the browser's caret browsing (F7) on:
+   only the fields you can type into do. */
+body { caret-color: transparent; }
+input, textarea, select, [contenteditable="true"] { caret-color: auto; }

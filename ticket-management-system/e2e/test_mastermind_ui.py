@@ -64,7 +64,6 @@ def test_mobile_widget(page):
 
 def test_embedded_assistant_tools(page):
     sign_in(page, "admin")
-    page.goto("/app/#/assistant")
     page.locator(".mm-launch").click()
     page.locator(".mm-suggestions").get_by_text("Ask assistant").click()
     tool = page.locator(".mm-tool")
@@ -75,5 +74,6 @@ def test_embedded_assistant_tools(page):
     page.get_by_role("button", name="New chat", exact=True).click()
     page.locator(".mm-suggestions").get_by_text("SLA risk").click()
     expect(tool.get_by_label("Estimated hours")).to_be_visible()
-    assert page.locator("#f-estimate_hours").count() == 1
+    ids = page.evaluate("() => [...document.querySelectorAll('[id]')].map((el) => el.id)")
+    assert len(ids) == len(set(ids)), "the chat's form copies must not repeat an id"
     assert tool.evaluate("(el) => el.scrollWidth <= el.clientWidth")

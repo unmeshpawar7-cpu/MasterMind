@@ -31,7 +31,7 @@ A support ticket triage and management system, built by following Modules 3 to 2
 
 ## Features
 
-- A public support portal at `/` (TICKET, in teal and green), built as plain HTML and CSS on the server with no
+- A public support portal at `/` (TICKET, in royal blue and navy), built as plain HTML and CSS on the server with no
   JavaScript: a help search, Create New Ticket, four services that preset the ticket form's category, Quick
   Access and an "Online Support" status that shows whether the database answered. `/help` is the Help & Support
   page: searchable FAQs, how to contact the team and the live resolution targets. Its links open the web app.

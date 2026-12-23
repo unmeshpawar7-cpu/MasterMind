@@ -98,6 +98,7 @@ def page(title: str, active: str, overview: dict | None, main: str) -> HTMLRespo
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(title)}</title>
 <link rel="icon" href="/app/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app/css/theme.css">
 <link rel="stylesheet" href="/app/css/portal.css">
 </head>
 <body class="portal">

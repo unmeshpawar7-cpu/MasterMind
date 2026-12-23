@@ -23,6 +23,10 @@ class Reply:
     output_tokens: int | None = None
 
 
+class LLMUnavailable(Exception):
+    """The provider could not answer: no key, a refused key, no credits, a rate limit or no network."""
+
+
 WORD = re.compile(r"[a-z0-9]+")
 STOP = set("a an the and or of to in on for is are be by with at it this that what which who when how do does i we our my "
            "should can must need from as if not no any after before than then there their they you your".split())
@@ -65,6 +69,8 @@ class OfflineLLM:
 
 
 class AnthropicLLM:
+    MIN_TOKENS = 4096   # current Claude models think before answering, and max_tokens covers the thinking too
+
     def __init__(self, model: str):
         from anthropic import Anthropic
         self.client, self.name = Anthropic(), model or "claude-haiku-5-5"
@@ -72,8 +78,23 @@ class AnthropicLLM:
     def complete(self, system: str, user: str, temperature: float = 0.0, max_tokens: int = 600) -> Reply:
         # temperature is not sent: Claude API version 2026-10-21 removed temperature, top_p and top_k
         # (current Claude models use one default sampling setting). Consistency comes from prompts and structure.
-        msg = self.client.messages.create(model=self.name, max_tokens=max_tokens,
-                                          system=system, messages=[{"role": "user", "content": user}])
+        import anthropic
+        try:
+            msg = self.client.messages.create(model=self.name, max_tokens=max(max_tokens, self.MIN_TOKENS),
+                                              system=system, messages=[{"role": "user", "content": user}])
+        except TypeError as err:   # how the SDK reports that it found no credentials
+            if "authentication" not in str(err):
+                raise
+            raise LLMUnavailable("no Claude API key: set ANTHROPIC_API_KEY in .env and restart") from err
+        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as err:
+            raise LLMUnavailable("Claude refused the API key: check ANTHROPIC_API_KEY in .env") from err
+        except anthropic.RateLimitError as err:
+            raise LLMUnavailable("Claude's rate limit is reached: try again shortly") from err
+        except anthropic.APIStatusError as err:
+            reason = "the Claude account is out of credits" if "credit balance" in str(err) else f"Claude returned an error ({err.status_code})"
+            raise LLMUnavailable(reason) from err
+        except anthropic.APIConnectionError as err:
+            raise LLMUnavailable("could not reach Claude: check the network") from err
         text = "".join(block.text for block in msg.content if block.type == "text")
         return Reply(text, msg.model, msg.usage.input_tokens, msg.usage.output_tokens)
 
@@ -87,8 +108,17 @@ class OpenAICompatibleLLM:
         self.name = model
 
     def complete(self, system: str, user: str, temperature: float = 0.0, max_tokens: int = 600) -> Reply:
-        r = self.client.chat.completions.create(model=self.name, temperature=temperature, max_tokens=max_tokens,
-                                                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
+        import openai
+        try:
+            # Every prompt in this app asks for JSON; JSON mode stops small local models from breaking it.
+            r = self.client.chat.completions.create(model=self.name, temperature=temperature, max_tokens=max_tokens,
+                                                    response_format={"type": "json_object"},
+                                                    messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
+        except openai.APIConnectionError as err:
+            raise LLMUnavailable("could not reach the model server: is Ollama running?") from err
+        except openai.APIStatusError as err:
+            reason = f"model {self.name} was not found" if err.status_code == 404 else f"the model server returned an error ({err.status_code})"
+            raise LLMUnavailable(reason) from err
         usage = r.usage
         return Reply(r.choices[0].message.content or "", r.model,
                      usage.prompt_tokens if usage else None, usage.completion_tokens if usage else None)

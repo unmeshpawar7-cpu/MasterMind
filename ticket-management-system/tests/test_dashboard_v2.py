@@ -138,7 +138,7 @@ def test_the_counts_cover_the_chosen_period_and_compare_with_the_one_before(clie
     data = client.get(DASHBOARD, headers=agent, params={"range": "30d"}).json()
     period = data["period"]
     assert (period["from"], period["to"], period["days"]) == ((TODAY - timedelta(days=29)).isoformat(), TODAY.isoformat(), 30)
-    assert period["previous_to"] == (TODAY - timedelta(days=30)).isoformat() and period["unit"] == "day"
+    assert period["previous_to"] == (TODAY - timedelta(days=30)).isoformat() and period["unit"] == "week"
     total = data["kpis"][0]
     assert total["key"] == "total" and total["query"] == {"created_from": period["from"], "created_to": period["to"]}
     assert total["previous_query"] == {"created_from": period["previous_from"], "created_to": period["previous_to"]}

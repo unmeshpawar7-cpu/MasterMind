@@ -142,7 +142,7 @@ ticket-management-system/
 │   │       └── routers/                         auth, users, tickets, categories, dashboard, pipeline
 │   └── web/                                     The browser UI (additional functionality)
 │       ├── index.html, favicon.svg              Single page shell
-│       ├── css/styles.css, css/portal.css       The web app's responsive styles; the support portal's teal-and-green styles
+│       ├── css/styles.css, css/portal.css       The web app's responsive styles; the support portal's blue-and-navy styles
 │       └── js/
 │           ├── app.js, router.js                Start-up, navigation, hash routes with role guards
 │           ├── api.js, lookups.js               API client and session; cached categories and agents

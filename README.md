@@ -34,7 +34,6 @@ With the server running on your computer:
 | <http://127.0.0.1:8000/app/#/dashboard> | Dashboard: KPIs, SLA badges, charts, My work, recent activity | Signed in |
 | <http://127.0.0.1:8000/app/#/tickets> | Ticket list with search, filters and paging | Signed in (requesters see their own) |
 | <http://127.0.0.1:8000/app/#/tickets/new> | Raise a ticket | Signed in |
-| <http://127.0.0.1:8000/app/#/assistant> | Assistant: handbook answers with sources, SLA-risk form | Viewer, support agent, admin |
 | <http://127.0.0.1:8000/app/#/admin> | Admin dashboard, categories, SLA targets | Admin |
 | <http://127.0.0.1:8000/app/#/admin/users> | User management | Admin |
 | <http://127.0.0.1:8000/app/#/admin/pipeline> | Data pipeline runs, rejected rows, data quality | Admin |
@@ -59,8 +58,8 @@ is a set of modules, and each left something you can open or run in this reposit
 | **4. Move data reliably** | 11-13 | Ingestion from files and an API, a pipeline that is safe to rerun and resumes after a crash, run history | **Pipeline** page; [PIPELINE_DOCUMENTATION.md](ticket-management-system/PIPELINE_DOCUMENTATION.md) |
 | **5. Serve it over the web** | 14-15 | A REST API with sign-in, four roles checked on every request, and persistence behind services and repositories | **Swagger** at `/docs`; [API_DOCUMENTATION.md](ticket-management-system/API_DOCUMENTATION.md) |
 | **6. Give people a screen** | 16 | The web app and portal, plus a Streamlit client that uses only the API | `/`, `/app/`, port 8501 |
-| **7. Predict problems** | 17-19 | An SLA-breach risk model: honest time-based evaluation, calibration, a champion chosen on recall | **Assistant** page, SLA-risk form |
-| **8. Answer questions with AI** | 20-21 | Retrieval over the support handbook (RAG), an assistant with tools and guardrails, an MCP server for other AI apps | **Assistant** page and the MasterMind AI chat |
+| **7. Predict problems** | 17-19 | An SLA-breach risk model: honest time-based evaluation, calibration, a champion chosen on recall | **SLA risk** tool in the MasterMind AI chat |
+| **8. Answer questions with AI** | 20-21 | Retrieval over the support handbook (RAG), an assistant with tools and guardrails, an MCP server for other AI apps | The MasterMind AI chat (**Ask assistant** for the full answer with sources) |
 | **9. Build from a spec** | 22-25 | Specs with testable acceptance criteria, agent-sized tasks, safe changes to unfamiliar code, the capstone | `docs/specs/`, `tests/acceptance/` |
 | **10. Run it like a service** | 26-30 | A non-root Docker image, staging settings with secrets as files, JSON logs and metrics, blue-green releases with rollback, backup drills and an incident runbook | `docker compose up`; `/metrics`; `docs/` |
 

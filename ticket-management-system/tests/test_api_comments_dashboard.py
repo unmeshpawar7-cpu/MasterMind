@@ -39,7 +39,7 @@ def test_dashboard_counts_match_the_database(client, as_user, engine):
     assert data["counts"]["open"] == len(open_rows)
     assert data["counts"]["high_priority_open"] == sum(r.priority in ("high", "critical") for r in open_rows)
     assert data["counts"]["unassigned_open"] == sum(r.assignee_id is None for r in open_rows)
-    assert len(data["recent_activity"]) == 10
+    assert len(data["recent_activity"]) == 9      # the 10 newest in the range, less the sample history's "seeded" marker
 
 
 def test_dashboard_filters_narrow_every_figure(client, as_user, engine):

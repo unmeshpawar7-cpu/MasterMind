@@ -1,6 +1,6 @@
-/* MasterMind AI is scoped to the widget, including its dark palette. */
+/* MasterMind AI chat. Its colours come from the app's theme (theme.css and styles.css), so it follows day and night with the app. */
 .mm {
-  --paper: #fff; --mist: #f6f6ff; --edge: #e1dff4; --ink: #211c42; --quiet: #605979; --link: #5229ce;
+  --paper: var(--surface); --mist: var(--surface-2); --edge: var(--border); --ink: var(--text); --quiet: var(--text-2); --link: var(--accent-ink);
   position: fixed; z-index: 20; bottom: max(18px, env(safe-area-inset-bottom)); right: 20px;
   font-size: 14px; color: var(--ink); line-height: 1.48;
 }
@@ -9,23 +9,23 @@
 .mm button:hover { background: var(--mist); color: var(--link); }
 .mm a { color: var(--link); font-weight: 600; }
 .mm .mm-launch {
-  width: 64px; height: 64px; padding: 1px; border-radius: 50%; background: linear-gradient(145deg,#864bff,#4123b7);
-  border: 2px solid white; box-shadow: 0 6px 24px #4731ac50;
+  width: 64px; height: 64px; padding: 1px; border-radius: 50%; background: linear-gradient(145deg, var(--brand), var(--brand-deep));
+  border: 2px solid white; box-shadow: 0 6px 24px rgba(var(--brand-rgb), .38);
 }
 .mm-launch img { width: 100%; height: auto; }
 .mm-panel {
   display: grid; grid-template-rows: auto auto auto minmax(0,1fr) auto;
   width: min(400px, 94vw); height: min(655px, 90dvh); border-radius: 24px; overflow: hidden;
   background: var(--paper); border: 1px solid var(--edge); transform-origin: bottom right;
-  box-shadow: 0 24px 80px #21144533, 0 4px 16px #21144516;
+  box-shadow: 0 24px 80px rgba(var(--deep-rgb), .2), 0 4px 16px rgba(var(--deep-rgb), .09);
 }
 .mm-head {
   display: flex; align-items: center; padding: 13px; gap: 4px; color: white;
-  background: radial-gradient(circle at 90% -80%, #a061ff, transparent 65%), linear-gradient(120deg,#361594,#5c2cdb);
+  background: radial-gradient(circle at 90% -80%, rgba(95, 208, 218, .55), transparent 65%), linear-gradient(120deg, var(--brand-deep), var(--brand-hover));
 }
 .mm-head > div { flex: 1; padding-left: 4px; }
 .mm-head strong { font-size: 17px; letter-spacing: -.035em; }
-.mm-head small { display: block; font-size: 11px; color: #f2edff; }
+.mm-head small { display: block; font-size: 11px; color: #fff; }
 .mm-head small::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: #ffd880; }
 .mm-head small.ready::before { background: #6df5c6; }
 .mm-head button { width: 31px; height: 34px; justify-content: center; padding: 0; font-size: 20px; font-weight: 400; color: white; background: #ffffff14; border: none; }
@@ -35,7 +35,7 @@
 .mm-history { display: grid; padding: 6px; gap: 4px; max-height: 20dvh; overflow: auto; overflow-wrap: anywhere; }
 .mm-log { grid-row: 4; overflow: auto; overscroll-behavior: contain; padding: 16px; background: var(--mist); overflow-wrap: anywhere; }
 .mm-welcome { text-align: center; padding: 10px 8px; }
-.mm-welcome img { display: block; margin: 0 auto 10px; border-radius: 22px; background: #7043f2; width: 66px; height: 66px; }
+.mm-welcome img { display: block; margin: 0 auto 10px; border-radius: 22px; background: var(--brand); width: 66px; height: 66px; }
 .mm-welcome strong { font-size: 19px; letter-spacing: -.04em; }
 .mm-welcome p { color: var(--quiet); margin: .35rem auto .6rem; max-width: 29ch; }
 .mm-suggestions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
@@ -47,7 +47,7 @@
 .mm-text { white-space: pre-wrap; }
 .mm-bubble > * + * { margin-top: 8px; display: block; }
 .mm-bubble small { color: var(--quiet); }
-.mine .mm-bubble { background: #5830d0; color: white; border: 0; border-radius: 16px 16px 4px 16px; }
+.mine .mm-bubble { background: var(--brand); color: white; border: 0; border-radius: 16px 16px 4px 16px; }
 .mm-meta { font-size: 11px; display: flex; align-items: center; gap: 6px; color: var(--quiet); padding: 4px; }
 .mine .mm-meta { justify-content: end; }
 .mm-meta button { padding: 2px 6px; font-size: 11px; }
@@ -55,16 +55,15 @@
 .mm-ticket strong, .mm-ticket small { display: block; }
 .mm-ticket:hover { border-color: var(--link); }
 .mm-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
-.mm .mm-action, .mm .mm-send { background: #5731d2; color: white; border: 0; }
-.mm .mm-action:hover, .mm .mm-send:hover { background: #391997; color: white; }
+.mm .mm-action, .mm .mm-send { background: var(--brand); color: white; border: 0; }
+.mm .mm-action:hover, .mm .mm-send:hover { background: var(--brand-hover); color: white; }
 .mm-form { grid-row: 5; display: flex; gap: 8px; padding: 12px; align-items: center; border-top: 1px solid var(--edge); }
 .mm-form textarea { color: var(--ink); background: var(--mist); min-height: 44px; resize: none; padding: 10px; font-size: 16px; border-color: var(--edge); border-radius: 14px; }
 .mm-form textarea::placeholder { color: var(--quiet); }
 .mm .mm-send { border-radius: 14px; width: 44px; height: 44px; flex: none; font-size: 24px; justify-content: center; }
 .mm-typing { color: var(--quiet); padding: 8px; }
 .mm-typing span { color: var(--link); margin-left: 5px; letter-spacing: 3px; }
-body:has(.mm) .toasts { bottom: 96px; pointer-events: none; }
-body:has(.mm) .site-footer { padding-bottom: 72px; }
+@media (max-width: 720px) { body:has(.mm) .site-footer { padding-bottom: 72px; } }
 html:has(.mm) { scroll-padding-bottom: 90px; }
 .mm-suggestions svg { flex-shrink: 0; }
 .mm-panel .mm-suggestions button { justify-content: flex-start; text-align: left; gap: 7px; }
@@ -74,9 +73,6 @@ html:has(.mm) { scroll-padding-bottom: 90px; }
   .mm-head { padding: 10px 7px; }
   .mm-head strong { font-size: 15px; }
   .mm .mm-launch { width: 54px; height: 54px; }
-}
-@media (prefers-color-scheme: dark) {
-  .mm { color-scheme: dark; --ink: #f7f6ff; --paper: #25233c; --mist: #18172a; --edge: #494667; --quiet: #c5c1de; --link: #c3b4ff; }
 }
 @keyframes mm-open { from { opacity: 0; transform: translateY(10px) scale(.96); } }
 @keyframes mm-pulse { to { opacity: .35; } }
@@ -95,7 +91,7 @@ html:has(.mm) { scroll-padding-bottom: 90px; }
   body:has(.mm-panel:not([hidden])) .filters { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 
-/* Assistant page tools embedded in a narrow conversation. */
+/* The Ask-assistant and SLA-risk tools inside a narrow conversation. */
 .mm-tool { width: 100%; max-width: 100%; }
 .mm-tool .card, .mm-tool .assistant-answer {
   background: var(--paper); border-color: var(--edge); color: var(--ink);
@@ -107,7 +103,7 @@ html:has(.mm) { scroll-padding-bottom: 90px; }
 .mm-tool :is(input, select, textarea) { background: var(--mist); color: var(--ink); border-color: var(--edge); min-width: 0; }
 .mm-tool :is(.muted, .hint, .meta dt) { color: var(--quiet); font-size: 12px; }
 .mm-tool .chip { background: var(--mist); color: var(--link); text-align: left; }
-.mm-tool .primary { background: #5531ce; color: white; }
+.mm-tool .primary { background: var(--brand); border-color: var(--brand); color: white; }
 .mm-tool .meta { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); font-size: 12px; }
 .mm-tool .score-value { color: var(--link); }
 .mm-tool .mm-meta { justify-content: space-between; }

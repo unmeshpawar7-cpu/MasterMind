@@ -162,7 +162,7 @@ class AnalyticsOut(BaseModel):
     filters: DashboardFilters
     period: PeriodOut
     flow: list[FlowPoint]
-    backlog_trend: list[DaySegment] = Field(description="Unresolved tickets at the end of each day (or week)")
+    backlog_trend: list[DaySegment] = Field(description="Unresolved tickets at the end of each day, or of each week when the period is longer than 14 days")
     workload: list[WorkloadOut] = Field(description="Unresolved tickets in the range per assignee")
     first_response: FirstResponseOut
     top_customers: list[CustomerOut]

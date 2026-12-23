@@ -1,7 +1,7 @@
-// The assistant page: ask about tickets or the handbook (Module 21), and score a ticket's SLA risk (Module 19).
+// The MasterMind AI chat's two tools: ask about tickets or the handbook (Module 21), and score a ticket's SLA risk (Module 19).
 // Both call the v1 API with the signed-in user's token; viewers and above may use them.
-import { api } from "../api.js";
-import { clearErrors, field, formValues, h, select, showFormError, showProblems, submitting } from "../ui.js";
+import { api } from "./api.js";
+import { clearErrors, field, formValues, h, select, showFormError, showProblems, submitting } from "./ui.js";
 
 const V1 = { base: "/api/v1" };
 const EXAMPLES = ["How many tickets have status pending?", "Show me T-101",
@@ -102,10 +102,4 @@ export function riskCard(estimate = null) {
     h("p", { class: "muted" }, "The deployed model (Modules 18 and 19) scores how likely a ticket is to miss its "
       + "response deadline. It was trained on the course's 600 example tickets, not on this desk's tickets."),
     form, output);
-}
-
-export function assistantView(ctx) {
-  ctx.view.replaceChildren(
-    h("div", { class: "page-head" }, h("h1", {}, "Assistant")),
-    h("div", { class: "grid grid-2" }, askCard(), riskCard()));
 }

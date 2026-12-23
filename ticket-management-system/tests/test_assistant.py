@@ -149,6 +149,7 @@ def traces(tmp_path, monkeypatch):
     path = tmp_path / "traces.jsonl"
     monkeypatch.setattr(T, "TRACES", path)
     monkeypatch.setenv("LLM_PROVIDER", "offline")
+    monkeypatch.setenv("PROMPT_VERSION", "v1")          # whatever .env chooses for the running app
     monkeypatch.setenv("LLM_DAILY_BUDGET", "1.0")
     return path
 
@@ -181,3 +182,77 @@ def test_endpoint_refuses_injections_and_stops_at_the_budget(client, as_user, tr
     usage = client.get("/api/v1/assistant/usage", headers=as_user("admin"))
     assert usage.status_code == 200 and usage.json()["calls"] >= 2
     assert client.get("/api/v1/assistant/usage", headers=as_user("vera")).status_code == 403
+
+
+@pytest.fixture
+def claude(monkeypatch):
+    """The real Anthropic client against a fake transport: no network, no cost. Set .reply to (status, body)."""
+    import anthropic
+    import httpx2
+
+    class Fake:
+        reply, sent = (200, {}), []
+
+    fake = Fake()
+    fake.sent = []
+
+    def handler(request):
+        fake.sent.append(json.loads(request.content))
+        status, body = fake.reply(len(fake.sent)) if callable(fake.reply) else fake.reply
+        return httpx2.Response(status, json=body)
+
+    def build(**kwargs):
+        return real(max_retries=0, http_client=httpx2.Client(transport=httpx2.MockTransport(handler)), **kwargs)
+
+    real = anthropic.Anthropic
+    monkeypatch.setattr(anthropic, "Anthropic", build)
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("LLM_MODEL", "claude-haiku-5-5")
+    monkeypatch.setenv("LLM_STRONG_MODEL", "")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    return fake
+
+
+def claude_says(text):
+    return 200, {"id": "msg_1", "type": "message", "role": "assistant", "model": "claude-haiku-5-5",
+                 "stop_reason": "end_turn", "stop_sequence": None, "usage": {"input_tokens": 200, "output_tokens": 40},
+                 "content": [{"type": "thinking", "thinking": "", "signature": "s"}, {"type": "text", "text": text}]}
+
+
+def test_endpoint_runs_the_tool_loop_on_claude(client, as_user, engine, traces, claude):
+    count = len(SqlRepository(engine).list("pending"))
+    claude.reply = lambda n: claude_says('{"tool": "count_by_status", "args": {"status": "pending"}}' if n == 1
+                                         else json.dumps({"answer": f"{count} are pending.", "sources": []}))
+    r = client.post(ASK, json={"question": "How many pending tickets?"}, headers=as_user("vera"))
+    assert r.status_code == 200 and r.json()["model"] == "claude-haiku-5-5"
+    assert r.json()["tools"] == ["count_by_status"] and str(count) in r.json()["answer"]
+    assert len(claude.sent) == 2 and all(s["max_tokens"] >= 4096 for s in claude.sent)   # room for thinking
+    assert "temperature" not in claude.sent[0]
+
+
+@pytest.mark.parametrize("status, message, expected", [
+    (401, "invalid x-api-key", "refused the API key"),
+    (400, "Your credit balance is too low to access the Anthropic API.", "out of credits"),
+    (429, "slow down", "rate limit"),
+    (529, "overloaded", "error (529)"),
+])
+def test_endpoint_explains_when_claude_is_unavailable(client, as_user, traces, claude, status, message, expected):
+    claude.reply = status, {"type": "error", "error": {"type": "x", "message": message}}
+    r = client.post(ASK, json={"question": "How many pending tickets?"}, headers=as_user("vera"))
+    assert r.status_code == 503 and expected in r.json()["error"]["message"]
+    assert json.loads(traces.read_text(encoding="utf-8").splitlines()[-1])["outcome"] == "model unavailable"
+
+
+def test_endpoint_explains_when_the_local_model_is_down(client, as_user, traces, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("LLM_MODEL", "llama3.2:3b")
+    monkeypatch.setenv("LLM_STRONG_MODEL", "")
+    monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1:9/v1")   # nothing listens here
+    r = client.post(ASK, json={"question": "How many pending tickets?"}, headers=as_user("vera"))
+    assert r.status_code == 503 and "is Ollama running" in r.json()["error"]["message"]
+
+
+def test_every_prompt_version_loads_and_lists_the_tools(engine):
+    for path in T.PROMPTS.glob("agent_*.txt"):
+        text = T.load_prompt(path.stem.removeprefix("agent_"))[0].format(tools=toolbox(SqlRepository(engine)).describe())
+        assert "search_handbook" in text and '{"tool"' in text and "{{" not in text

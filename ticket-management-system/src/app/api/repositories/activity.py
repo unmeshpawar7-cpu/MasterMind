@@ -35,7 +35,7 @@ def list_for_ticket(conn: Connection, ticket_id: str) -> list[dict]:
 
 def recent(conn: Connection, *, limit: int, offset: int = 0, reporter_id: int | None = None,
            ticket_id: str | None = None, actor_id: int | None = None,
-           action: str | None = None, ticket_where: tuple = (), since=None, until=None) -> tuple[list[dict], int]:
+           action: str | None = None, skip_actions: tuple = (), ticket_where: tuple = (), since=None, until=None) -> tuple[list[dict], int]:
     """The newest entries first. reporter_id limits it to activity on that person's own tickets, and
     ticket_where to activity on the tickets that match those conditions now."""
     query = _select()
@@ -48,6 +48,8 @@ def recent(conn: Connection, *, limit: int, offset: int = 0, reporter_id: int | 
         query = query.where(ticket_activity.c.actor_id == actor_id)
     if action:
         query = query.where(ticket_activity.c.action == action)
+    if skip_actions:
+        query = query.where(ticket_activity.c.action.not_in(skip_actions))
     if since is not None:           # only entries made in [since, until)
         query = query.where(ticket_activity.c.created_at >= since)
     if until is not None:

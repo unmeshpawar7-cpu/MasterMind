@@ -96,7 +96,7 @@ ticket-management-system/
 | 18 Predictive blueprint | `ml/features.py`, `ml/pipeline.py`, `ml/tracking.py`, `ml/train.py` | the champion model, tracked in MLflow |
 | 19 Evaluation, deployment | `ml/evaluate.py`, `ml/serve.py`, `api/scoring.py` | `POST /api/v1/tickets/score` and the SLA-risk form |
 | 20 LLM blueprint | `llm/chunking.py`, `llm/search.py`, `llm/rag.py`, `llm/client.py`, `llm/evals.py` | handbook answers with sources |
-| 21 LLM deployment | `llm/tools.py`, `llm/agent.py`, `llm/guardrails.py`, `llm/gateway.py`, `llm/tracing.py`, `prompts/`, `api/assistant.py` | `POST /api/v1/assistant/ask` and the Assistant page |
+| 21 LLM deployment | `llm/tools.py`, `llm/agent.py`, `llm/guardrails.py`, `llm/gateway.py`, `llm/tracing.py`, `prompts/`, `api/assistant.py` | `POST /api/v1/assistant/ask` and the MasterMind AI chat's Ask assistant tool |
 | 22 Spec-driven development | `docs/api-spec-v1.md`, `tests/acceptance/`, `docs/tasks/`, `AGENTS.md`, `tools/spec_lint.py`, `tools/pack_task.py` | the v1 contract with testable criteria; one acceptance test per criterion |
 | 23 Agent build from a spec | `api/summary.py`, `docs/specs/summary.md`, `docs/reviews/`, `docs/spec-rubric.md` | `GET /api/v1/tickets/summary`; v2's `pending` and `closed` counted so the counts add up |
 | 24 Unfamiliar code | `aging/`, `docs/discovery/`, `tests/characterization/`, `tools/map_code.py` | the aging report, pinned by golden files before CR-24 changed it |
@@ -370,14 +370,14 @@ otherwise. Resolved and closed tickets have no state.
 | Assigned to me / Waiting for an agent | unresolved, assigned to me (agents) / to nobody (others) |
 | SLA breached / at risk / on track | unresolved tickets in the range, by SLA state |
 | My work | assigned to me unresolved (requesters: my unresolved requests), overdue (breached), waiting on me; ignores the filters and range |
-| Created vs resolved | per day (ranges up to 31 days) or week: created then; first resolved or closed in the app then (filters only) |
+| Created vs resolved | per day (ranges up to 14 days) or week: created then; first resolved or closed in the app then (filters only) |
 | Backlog trend | unresolved at the end of each day (weekly past 92 days): created by then, not resolved or closed by then |
 | Workload by assignee | unresolved tickets in the range per assignee |
 | First response time | time from creation to the first comment by anyone but the reporter, in buckets; median of those answered |
 | Top 5 customers, Tickets by category | tickets in the range per customer / category |
 | Unresolved tickets by age | days since `opened_on`: 0–2, 3–7, 8–30, over 30, plus "Opened date in the future" only when any exist |
 | Resolved or closed; average and median time to resolve | as before: every resolved or closed ticket; times only for tickets resolved in the app |
-| Recent activity | the latest 10 history rows in the range, with each ticket as it is now |
+| Recent activity | the latest 10 history rows in the range, with each ticket as it is now; the system's `seeded` data clean-ups stay in each ticket's history but are left out here, and the page folds one person's same-minute changes to a ticket into one row |
 | Admin: users by role, workload, categories | `users_repo.count_by_role`, open tickets per agent, `categories_repo.tickets_by_category` |
 | Pipeline: totals and rejections by rule | `SUM` over `pipeline_runs`, `GROUP BY kind, rule` over `pipeline_rejections` (`etl/store.summary`) |
 
@@ -448,7 +448,7 @@ flowchart LR
   E --> S[app.ml.serve.score_frame]
   S --> B[batch: python -m app.ml.serve in.csv out.csv]
   S --> A[POST /api/v1/tickets/score]
-  A --> W[web UI: Assistant page, SLA risk form]
+  A --> W[web UI: MasterMind AI chat, Ask assistant and SLA risk]
 ```
 
 - **Features**: `app.ml.features.add_features` is the only place features are made, for training and for
