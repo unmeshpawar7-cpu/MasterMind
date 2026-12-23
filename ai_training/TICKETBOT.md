@@ -22,7 +22,7 @@ Stop any existing server on the selected port before starting another. From ai_t
     # For the original weights after stopping the candidate
     .\.ticketenv\Scripts\python.exe serve_ticketbot.py --original
 
-The launcher selects OLLAMA_MODEL for this server process. The normal app default and Ollama llama3.2:3b tag remain unchanged. Both use the same application-side input checks, English guidance, scoped tools, signed previews and confirmation checks. No model is authorized to run actions. The user issue field supplies earlier troubleshooting context. The app does not forward ticket records or entire chat histories to Ollama.
+The launcher selects OLLAMA_MODEL for this server process. Normal app startup prefers ticketbot-english:csv1 and falls back to local llama3.2:3b when the trained tag is absent. Remove an older OLLAMA_MODEL override from your environment or .env to enable automatic selection. The dedicated launcher checks for the requested tag before starting. The original Ollama tag remains unchanged. Both use the same application-side input checks, English guidance, scoped tools, signed previews and confirmation checks. No model is authorized to run actions. The user issue field supplies earlier troubleshooting context. The app does not forward ticket records or entire chat histories to Ollama.
 
 ## Reproduce the local training run
 

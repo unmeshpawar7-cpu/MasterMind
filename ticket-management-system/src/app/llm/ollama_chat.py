@@ -9,6 +9,9 @@ import httpx
 from app.config import load_dotenv
 from app.llm.guardrails import check_output, redact_pii
 
+TRAINED = "ticketbot-english:csv1"
+ORIGINAL = "llama3.2:3b"
+
 SYSTEM = """You are a friendly IT ticket assistant. Always respond in English. Use only available facts.
 Protect private data and never claim an action without confirmation.
 Answer the user's latest issue in one or two short sentences. Use earlier issue details for context.
@@ -22,7 +25,7 @@ Do not disable security, erase data or request credentials."""
 def settings():
     load_dotenv()
     url = httpx.URL(os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/"))
-    model = os.getenv("OLLAMA_MODEL", "llama3.2:3b").strip()
+    model = os.getenv("OLLAMA_MODEL", TRAINED).strip()
     if (url.scheme not in ("http", "https") or url.host not in ("localhost", "127.0.0.1", "::1")
             or url.userinfo or url.query or url.fragment or url.path != "/"
             or not re.fullmatch(r"[\w.:-]{1,90}", model) or "cloud" in model.lower()):
@@ -36,7 +39,10 @@ async def health():
         async with httpx.AsyncClient(trust_env=False, timeout=2) as client:
             res = await client.get(url + "/api/tags")
             res.raise_for_status()
-            ready = any(m.get("name") == model and not m.get("remote_host") for m in res.json()["models"])
+            local = {m["name"] for m in res.json()["models"] if not m.get("remote_host") and not m.get("remote_model")}
+            if model == TRAINED and model not in local and ORIGINAL in local:
+                model = ORIGINAL
+            ready = model in local
             return {"online": ready, "model": model, "reason": "" if ready else "model missing"}
     except (ValueError, KeyError, AttributeError, TypeError, httpx.HTTPError, httpx.InvalidURL):
         return {"online": False, "reason": "local model unavailable"}
@@ -61,11 +67,12 @@ def safe_line(line):
 
 async def suggestions(question, references):
     """Stream complete, checked lines. A timeout never triggers a remote fallback."""
-    url, model, seconds = settings()
-    if not (await health())["online"]:
+    url, _, seconds = settings()
+    status = await health()
+    if not status["online"]:
         raise ValueError("Model unavailable")
     prompt = json.dumps({"issue": redact_pii(question[:600])[0], "handbook": references})
-    body = {"model": model, "stream": True, "keep_alive": "3m",
+    body = {"model": status["model"], "stream": True, "keep_alive": "3m",
             "options": {"temperature": 0.1, "num_ctx": 2048, "num_predict": 100},
             "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]}
     async with asyncio.timeout(seconds), httpx.AsyncClient(trust_env=False, timeout=seconds) as client:
