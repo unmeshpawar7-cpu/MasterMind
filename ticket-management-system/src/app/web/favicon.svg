@@ -1,7 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
-  <rect width="40" height="40" rx="12" fill="#5b39ed"/>
-  <g transform="rotate(-12 20 20)">
-    <path fill="white" d="M7 12q0-2 2-2h22q2 0 2 2v5a3 3 0 0 0 0 6v5q0 2-2 2H9q-2 0-2-2v-5a3 3 0 0 0 0-6z"/>
-    <path d="m14 20 4 4 8-8" fill="none" stroke="#5131dc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1b64be"/><text x="16" y="21" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">TM</text></svg>
