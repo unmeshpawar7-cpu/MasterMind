@@ -182,6 +182,24 @@ def test_english_ticketbot_safety(client, as_user):
     assert not ollama_chat.safe_line("Describe the recovery code in the screenshot.")
 
 
+@pytest.mark.parametrize("issue", ["OTP not received on my phone", "API key for the billing service expired",
+                                   "recovery codes page shows error 500", "the app does not send the one-time code"])
+def test_issue_naming_a_secret_still_gets_help(client, as_user, issue):
+    draft = ask(client, as_user("uma"), "Create a ticket: " + issue)
+    assert draft["preview"]["fields"]["Title"] == issue
+    assert ask(client, as_user("uma"), issue)["offer"]
+
+
+@pytest.mark.parametrize("message", ["My OTP is 482913", "Create a ticket: OTP 482913 is rejected",
+                                     "482913 is my OTP", "The OTP I received is 482 913",
+                                     "my recovery code is ab12-cd34-ef56", "Can I send you my API key?",
+                                     "The screenshot contains my access token"])
+def test_exposed_secret_is_stopped(client, as_user, message):
+    reply = ask(client, as_user("uma"), message)
+    assert "private" in reply["text"]
+    assert not reply["stream"] and not reply.get("offer") and not reply.get("preview")
+
+
 @pytest.mark.parametrize("tags, override, expected", [
     (["llama3.2:3b", "ticketbot-english:csv1"], None, "ticketbot-english:csv1"),
     (["llama3.2:3b"], None, "llama3.2:3b"),
