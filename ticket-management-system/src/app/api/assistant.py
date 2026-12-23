@@ -8,8 +8,9 @@ from functools import lru_cache
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.api.mastermind import router as chat_router
 from app.api.security import require_role
-from app.llm.agent import run
+from app.llm.agent import OfflineAgentLLM, run
 from app.llm.chunking import build_chunks
 from app.llm.gateway import BudgetExceeded, Gateway, from_env
 from app.llm.guardrails import check_input, check_output, redact_pii
@@ -18,6 +19,7 @@ from app.llm.tools import Toolbox
 from app.llm.tracing import load_prompt, new_trace_id, record
 
 router = APIRouter(tags=["assistant"])
+router.include_router(chat_router, prefix="/api/v1/assistant")  # MasterMind AI chat (from main)
 
 
 class AskIn(BaseModel):
@@ -37,22 +39,31 @@ class AskOut(BaseModel):
     latency_ms: int
 
 
-@lru_cache(maxsize=1)
-def retriever() -> Retriever:
-    return Retriever(build_chunks())
+@lru_cache(maxsize=2)
+def retriever(local_only: bool = False) -> Retriever:
+    return Retriever(build_chunks(), local_only=local_only)
 
 
-def gateway_for(app) -> Gateway:
+def local_gateway() -> Gateway:
+    """Two offline stand-ins that never leave this machine, whatever LLM_PROVIDER says (MasterMind AI, local_only)."""
+    small, strong = OfflineAgentLLM(), OfflineAgentLLM()
+    small.name, strong.name = "local-small", "local-strong"
+    return Gateway(small, strong)
+
+
+def gateway_for(app, local_only: bool = False) -> Gateway:
     """One gateway per app, so the cache and the budget are shared by all requests (given)."""
-    if getattr(app.state, "gateway", None) is None:
-        app.state.gateway = from_env()
-    return app.state.gateway
+    name = "local_gateway" if local_only else "gateway"
+    if getattr(app.state, name, None) is None:
+        setattr(app.state, name, local_gateway() if local_only else from_env())
+    return getattr(app.state, name)
 
 
 @router.post("/api/v1/assistant/ask", response_model=AskOut, dependencies=[Depends(require_role("viewer"))])
-def ask_assistant(body: AskIn, request: Request) -> dict:
+def ask_assistant(body: AskIn, request: Request, local_only: bool = False) -> dict:
+    """Ask about tickets or the support handbook. local_only=true keeps the models and the search on this machine."""
     trace_id = new_trace_id()
-    gateway = gateway_for(request.app)
+    gateway = gateway_for(request.app, local_only)
     verdict = check_input(body.question)
     if not verdict.allowed:
         record({"trace_id": trace_id, "outcome": "refused", "reason": verdict.reason})
@@ -61,7 +72,7 @@ def ask_assistant(body: AskIn, request: Request) -> dict:
     template, version, prompt_hash = load_prompt()
     first = len(gateway.calls)
     try:
-        result, _ = run(question, Toolbox(request.app.state.store, retriever()), gateway, template=template)
+        result, _ = run(question, Toolbox(request.app.state.store, retriever(local_only)), gateway, template=template)
     except BudgetExceeded as err:
         record({"trace_id": trace_id, "outcome": "over budget", "question": question})
         raise HTTPException(status_code=429, detail=str(err)) from None

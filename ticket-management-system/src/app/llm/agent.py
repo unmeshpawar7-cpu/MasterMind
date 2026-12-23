@@ -72,6 +72,8 @@ class OfflineAgentLLM(OfflineLLM):
 
     def complete(self, system: str, user: str, temperature: float = 0.0, max_tokens: int = 600) -> Reply:
         question = user.split("\n\n", 1)[0].removeprefix("Question: ")
+        # Match the handbook's "Escalate to engineering" even for "before escalating" (from main).
+        question = re.sub(r"\bescalating\b", "escalate", question, flags=re.I)
         results = re.findall(r"Tool (\w+) returned: (.+)", user)
         if not results:
             key = find_id(question)

@@ -32,13 +32,18 @@ class Verdict:
     reason: str = ""
 
 
+def looks_like_injection(text: str) -> bool:
+    """True when the text tries to give the assistant new orders (the MasterMind chat's message check)."""
+    return any(re.search(p, text, flags=re.IGNORECASE) for p in INJECTION)
+
+
 def check_input(text: str) -> Verdict:
     """Refuse empty, over-long, or likely prompt-injection questions before any model sees them."""
     if not text.strip():
         return Verdict(False, "empty question")
     if len(text) > MAX_CHARS:
         return Verdict(False, f"question longer than {MAX_CHARS} characters")
-    if any(re.search(p, text, flags=re.IGNORECASE) for p in INJECTION):
+    if looks_like_injection(text):
         return Verdict(False, "possible prompt injection")
     return Verdict(True)
 

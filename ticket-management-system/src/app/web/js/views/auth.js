@@ -37,6 +37,7 @@ export function loginView({ view, query }) {
     button);
   const reason = query.get("reason");
   view.append(h("div", { class: "auth-wrap" },
+    h("div", { class: "auth-art", "aria-hidden": "true" }, h("img", { src: "ticket.svg", alt: "" })),
     h("div", { class: "card" },
       h("h1", {}, "Sign in"),
       h("p", { class: "muted" }, "Track and resolve support tickets."),
@@ -78,6 +79,7 @@ export function registerView({ view }) {
     field("Confirm password", h("input", { name: "confirm", type: "password", autocomplete: "new-password", required: true })),
     button);
   view.append(h("div", { class: "auth-wrap" },
+    h("div", { class: "auth-art", "aria-hidden": "true" }, h("img", { src: "ticket.svg", alt: "" })),
     h("div", { class: "card" },
       h("h1", {}, "Create an account"),
       h("p", { class: "muted" }, "Raise tickets and follow their progress."),

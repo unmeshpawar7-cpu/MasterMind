@@ -106,12 +106,16 @@ only the database's accounts sign in, so a renamed training account does not com
 ## Database setup
 
 ```bash
-uv run alembic upgrade head          # create or update the schema (9 migrations; the last adds customers.priority)
+uv run alembic upgrade head          # create or update the schema (10 migrations; the last adds customers.priority)
 uv run python -m app.load            # load the 30 reference tickets (a reset; --force once the app holds its own data)
 uv run python -m app.seed            # accounts, categories and demo ticket details (safe to rerun)
 uv run python -m app.seed --fix-dates # only move future opened dates to the day each ticket was recorded
 uv run python -m app.seed --history  # optional demo data: tops up to ~200 tickets over the last 90 days (adds, never deletes)
 ```
+
+A database upgraded on TEST1 before main was merged in (its version is `m29a0priority`, but it has no
+`assistant_actions` table) needs one fix-up, which only adds that table:
+`uv run alembic stamp 2f1116692cbf && uv run alembic upgrade b428731d9aa1 && uv run alembic stamp head`.
 
 For PostgreSQL, create an empty database, set `DATABASE_URL` in `.env`, and run the same three commands.
 
@@ -353,3 +357,9 @@ a screen reader's experience).
 - Monitoring of `/health` (liveness) and `/health/ready` (database) and alerts on pipeline runs that are `failed`,
   `blocked` or flagged as stuck (`stale_runs` in `GET /api/v2/pipeline/summary`); database
   backups.
+
+## MasterMind AI
+
+Open the floating ticket mascot on any signed-in browser page. See the
+[local Ollama setup and chat guide](docs/mastermind-ai.md) for model settings,
+supported actions, permission checks, troubleshooting and verification.

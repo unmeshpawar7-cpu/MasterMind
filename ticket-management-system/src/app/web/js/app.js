@@ -152,3 +152,19 @@ start();
 // The dashboard reads the user with its own data (one call fewer); every other page checks the name and role here.
 const onDashboard = ["", "/", "/dashboard"].includes(window.location.hash.slice(1).split("?")[0]);
 if (session.token && !onDashboard) refreshUser().catch(() => {});
+
+// Mount only after login. A role, account or token change discards the old chat.
+let disposeChat;
+let chatOwner;
+async function syncChat() {
+  const owner = session.token && JSON.stringify([session.user?.user_id, session.user?.role, session.token]);
+  if (owner === chatOwner) return;
+  chatOwner = owner;
+  disposeChat?.();
+  if (owner) {
+    const { mount } = await import("./mastermind.js");
+    if (chatOwner === owner) disposeChat = mount();
+  }
+}
+window.addEventListener("session-changed", syncChat);
+syncChat();

@@ -1,7 +1,7 @@
 """add sla_targets: hours to resolve a ticket of each priority (dashboard SLA tracking)
 
 Revision ID: a7d3c5e91b42
-Revises: 2f1116692cbf
+Revises: b428731d9aa1
 Create Date: 2026-12-21 18:00:00.000000
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = 'a7d3c5e91b42'
-down_revision: Union[str, Sequence[str], None] = '2f1116692cbf'
+down_revision: Union[str, Sequence[str], None] = 'b428731d9aa1'  # after main's assistant_actions (merge)
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

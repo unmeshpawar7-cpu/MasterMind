@@ -4,6 +4,7 @@ Each public method that writes opens ONE transaction, so a change and its activi
 together or not at all (Modules 12 and 15).
 """
 import logging
+from contextlib import nullcontext
 from datetime import date, datetime, timezone
 
 from sqlalchemy.engine import Connection, Engine
@@ -27,8 +28,13 @@ TEXT_FIELDS = {"description", "notes"}   # logged as "changed", without copying 
 
 
 class TicketService:
-    def __init__(self, engine: Engine):
+    def __init__(self, engine: Engine, connection: Connection | None = None):
+        self.connection = connection
         self.engine = engine
+
+    def _transaction(self):
+        # A confirmed assistant action shares a transaction with its audit receipt.
+        return nullcontext(self.connection) if self.connection is not None else self.engine.begin()
 
     # ------------------------------------------------------------ reading
 
@@ -69,9 +75,11 @@ class TicketService:
             raise forbidden(f"Only support agents can set {', '.join(restricted)} on a new ticket")
         for attempt in range(1, CREATE_ATTEMPTS + 1):
             try:
-                with self.engine.begin() as conn:
+                with self._transaction() as conn:
                     return self._insert(conn, user, data)
             except IntegrityError:
+                if self.connection is not None:
+                    raise
                 # Two tickets created at the same moment took the same ID: try the next one.
                 log.warning("ticket ID collision on attempt %s; retrying", attempt)
         raise AppError(409, "Could not create the ticket; please try again")
@@ -107,7 +115,7 @@ class TicketService:
         """Change some fields. Every field that really changes gets one activity entry."""
         if not changes:
             raise AppError(400, "Send at least one field to change")
-        with self.engine.begin() as conn:
+        with self._transaction() as conn:
             ticket = self._visible_ticket(conn, user, ticket_id)
             allowed = permissions.editable_fields(user, ticket)
             refused = sorted(set(changes) - allowed)
@@ -149,7 +157,7 @@ class TicketService:
         return values, entries
 
     def add_comment(self, user: dict, ticket_id: str, body: str) -> dict:
-        with self.engine.begin() as conn:
+        with self._transaction() as conn:
             ticket = self._visible_ticket(conn, user, ticket_id)
             if not permissions.can_comment(user, ticket):
                 raise forbidden("You cannot comment on this ticket")
@@ -159,7 +167,7 @@ class TicketService:
 
     def delete(self, user: dict, ticket_id: str) -> None:
         """Admins only (checked by the endpoint). Comments go with the ticket; the activity log stays."""
-        with self.engine.begin() as conn:
+        with self._transaction() as conn:
             ticket = tickets_repo.get(conn, ticket_id)
             if ticket is None:
                 raise not_found(ticket_id)
