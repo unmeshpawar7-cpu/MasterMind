@@ -6,11 +6,15 @@ computer and present it with confidence.
 **In a hurry?** Read [Project overview](#1-project-overview), [AI integration](#8-ai-integration-rag-mcp--llm) and the
 [Presentation preparation guide](#17-presentation-preparation-guide).
 
+**Source code on GitHub:** [repository](https://github.com/unmeshpawar7-cpu/MasterMind) ·
+[`app` branch](https://github.com/unmeshpawar7-cpu/MasterMind/tree/app)
+
 | File or folder | What is in it |
 | --- | --- |
 | [ticket-management-system/](ticket-management-system/) | The application: web app, API, database code, data pipeline, AI, tests |
 | [ai_training/](ai_training/) | Optional scripts that build our own version of the chat model |
-| [presentation/MasterMind_Ticket_Management_System_Updated.pptx](presentation/MasterMind_Ticket_Management_System_Updated.pptx) | The current presentation (9 slides, with speaker notes) |
+| [presentation/MasterMind_Ticket_Management_System_Final.pptx](presentation/MasterMind_Ticket_Management_System_Final.pptx) | The current presentation (12 slides, with speaker notes) |
+| [presentation/MasterMind_Ticket_Management_System_Updated.pptx](presentation/MasterMind_Ticket_Management_System_Updated.pptx) | The previous version (9 slides), kept for reference |
 | [presentation/MasterMind_Ticket_Management_System.pptx](presentation/MasterMind_Ticket_Management_System.pptx) | The older presentation, kept for reference |
 
 ## Contents
@@ -994,7 +998,7 @@ These features do **not** exist today. They are ideas for later.
 
 ## 17. Presentation preparation guide
 
-### Plan for the 9 slides
+### Plan for the 12 slides
 
 Plan about 1.5 to 2 minutes per slide, plus the demo and questions. Every slide has speaker notes in PowerPoint.
 
@@ -1003,12 +1007,15 @@ Plan about 1.5 to 2 minutes per slide, plus the demo and questions. Every slide 
 | 1 | Introduction | One shared queue for every support ticket |
 | 2 | Problem and solution | Four problems, four answers |
 | 3 | Architecture and technology | One backend serves every screen and owns every rule |
-| 4 | Dashboard | The whole desk at a glance |
-| 5 | Core functions and roles | From a new ticket to a full history |
-| 6 | RAG, MCP and LLM | What each one really does here |
-| 7 | End-to-end workflow | What the user, the backend and the AI do |
-| 8 | Security, integrations, future | What works, what does not and what is next |
-| 9 | Conclusion and demo | A working, tested application |
+| 4 | Landing page and sign-in | Help is open to everyone; tickets need an account |
+| 5 | Dashboard | The whole desk at a glance |
+| 6 | Admin page | People, work and targets in view |
+| 7 | New ticket | One short form creates a ticket |
+| 8 | Core functions and roles | From a new ticket to a full history |
+| 9 | RAG, MCP and LLM | What each one really does here |
+| 10 | End-to-end workflow | What the user, the backend and the AI do |
+| 11 | Security, integrations, future | What works, what does not and what is next |
+| 12 | Conclusion, demo and GitHub links | A working, tested application |
 
 ### How to introduce the project (30 seconds)
 
@@ -1068,7 +1075,7 @@ statements are wrong for this application.
 | 5 | Open **Pipeline** and select the run you prepared | "Every rejected row has a reason." |
 
 **Backup plan:** if Ollama does not work, steps 1 to 5 still work, because none of them needs the LLM. If the app does not
-start, use the screenshots on slides 4, 5 and 7.
+start, use the screenshots on slides 4 to 8 and 10.
 
 ### Questions you may be asked
 
@@ -1128,7 +1135,7 @@ start, use the screenshots on slides 4, 5 and 7.
 - [ ] The app starts, and `/health/ready` shows `"status": "ok"`.
 - [ ] The dashboard shows demo data for 90 days.
 - [ ] Ollama is running, and the chat header says **Online**.
-- [ ] I can explain slide 6 without reading it.
+- [ ] I can explain slide 9 (RAG, MCP and LLM) without reading it.
 - [ ] I know what is **not** built yet (see [Future enhancements](#16-future-enhancements)).
 - [ ] No real passwords, keys or customer data are on the screen.
 
