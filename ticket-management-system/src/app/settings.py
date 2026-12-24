@@ -6,6 +6,7 @@ stores hand secrets to a container.
 
 Run:  uv run python -m app.settings      prints the settings with secrets masked; exits 1 if they are unsafe
 """
+import logging
 import os
 import re
 import sys
@@ -18,6 +19,9 @@ from app.config import load_dotenv
 ENVS = ("dev", "staging", "prod")
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 DEFAULT_DB = "sqlite:///db/dev.db"
+# Whole numbers: app.config falls back to the default when one cannot be read.
+NUMBERS = ("TOKEN_MINUTES", "MAX_BODY_BYTES", "PIPELINE_STALE_MINUTES", "LOGIN_MAX_FAILURES", "LOGIN_WINDOW_SECONDS")
+log = logging.getLogger(__name__)
 
 
 class SettingsError(ValueError):
@@ -90,6 +94,14 @@ def load() -> Settings:
             problems.append(f"{env} needs a real JWT_SECRET of 32 characters or more")
         if debug:
             problems.append(f"DEBUG must be off in {env}")
+    for name in NUMBERS:
+        value = os.environ.get(name, "").strip()
+        if value and not value.isdigit():
+            message = f"{name} must be a whole number, not {value!r}"
+            if env in ("staging", "prod"):
+                problems.append(message)
+            else:
+                log.warning("%s: using the default", message)
     if problems:
         raise SettingsError("; ".join(problems))
     return Settings(env=env, database_url=url, jwt_secret=jwt, log_level=log_level, debug=debug)

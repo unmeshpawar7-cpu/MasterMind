@@ -12,31 +12,36 @@ from app.api.services.login_limiter import LoginLimiter
 from app.config import get_settings
 from app.schema import users
 
-PRODUCTION_ENVIRONMENTS = {"prod", "production"}
-
 
 def now_utc() -> datetime:
     return datetime.now(timezone.utc)
 
 
 class AuthService:
-    def __init__(self, engine: Engine, limiter: LoginLimiter):
+    def __init__(self, engine: Engine, limiter: LoginLimiter, client: str = ""):
         self.engine = engine
         self.limiter = limiter
+        self.client = client            # the caller's network address
 
     def login(self, username: str, password: str) -> dict:
         """The account if the password is right. A bootstrap account is copied into the database first."""
         username = username.strip().lower()
-        wait = self.limiter.claim(username)   # counted as a failure until the password proves right
-        if wait:
-            raise AppError(429, "Too many failed logins; try again later", headers={"Retry-After": str(wait)})
+        if "\x00" in username:      # no account can have it, and PostgreSQL refuses to look for it
+            raise security.unauthorized("Wrong username or password")
+        self._claim(username)
         account = self._check_password(username, password)
         if account is None:
             raise security.unauthorized("Wrong username or password")
-        self.limiter.reset(username)
+        self.limiter.reset(username, self.client)
         if not account["is_active"]:
             raise AppError(403, "This account is deactivated")
         return account
+
+    def _claim(self, key: str, message: str = "Too many failed logins; try again later") -> None:
+        """Count one attempt as a failure until the password proves right; 429 when there were too many."""
+        wait = self.limiter.claim(key, self.client)
+        if wait:
+            raise AppError(429, message, headers={"Retry-After": str(wait)})
 
     def _check_password(self, username: str, password: str) -> dict | None:
         with self.engine.connect() as conn:
@@ -71,10 +76,13 @@ class AuthService:
             users_repo.update_fields(conn, user_id, {"tokens_valid_after": now_utc()})
 
     def change_password(self, user_id: int, current_password: str, new_password: str) -> dict:
+        key = f"password:{user_id}"           # no username holds a colon, so this never counts as a login
+        self._claim(key, "Too many wrong passwords; try again later")
         with self.engine.begin() as conn:
             account = users_repo.get_by_id(conn, user_id)
             if account is None or not security.verify_password(current_password, account["password_hash"]):
                 raise AppError(400, "The current password is not correct")
+            self.limiter.reset(key, self.client)
             if current_password == new_password:
                 raise AppError(400, "The new password must be different from the current one")
             users_repo.update_fields(conn, user_id, {"password_hash": security.hash_password(new_password),
@@ -88,7 +96,7 @@ def bootstrap_login_allowed() -> bool:
     In production (APP_ENV=prod) only accounts already in the database can sign in, so the training
     passwords in config/users.json never open a deployment where the seed was not run.
     """
-    return get_settings()["environment"].strip().lower() not in PRODUCTION_ENVIRONMENTS
+    return not get_settings()["production"]
 
 
 def only_training_accounts(engine: Engine) -> bool:

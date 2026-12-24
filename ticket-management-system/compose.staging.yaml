@@ -24,7 +24,7 @@ services:
       APP_DB_USER: app_rw
       APP_DB_PASSWORD_FILE: /run/secrets/app_db_password
     secrets: [db_owner_password, app_db_password]
-    command: ["sh", "-c", "alembic upgrade head && python -m app.load && python -m app.db_roles"]
+    command: ["sh", "-c", "alembic upgrade head && python -m app.load --if-empty && python -m app.db_roles"]
 
   api:
     networks: [frontend, backend]

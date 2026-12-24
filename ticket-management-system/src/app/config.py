@@ -3,16 +3,34 @@ import os
 from pathlib import Path
 
 
-def load_dotenv(path: Path = Path(".env")) -> None:
-    """Read KEY=VALUE lines from .env into the environment (existing values win)."""
-    if not path.exists():
-        return
+_files: dict[str, tuple[tuple[int, int], dict[str, str]]] = {}   # path: (time and size when read, its values)
+
+
+def _read_dotenv(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip())
+        values.setdefault(key.strip(), value.strip())
+    return values
+
+
+def load_dotenv(path: Path = Path(".env")) -> None:
+    """Read KEY=VALUE lines from .env into the environment (existing values win).
+
+    This runs on every signed-in request, so the file is read again only after it has changed.
+    """
+    try:
+        stat = path.stat()
+    except OSError:
+        return
+    name, stamp = os.path.abspath(path), (stat.st_mtime_ns, stat.st_size)
+    if name not in _files or _files[name][0] != stamp:
+        _files[name] = (stamp, _read_dotenv(path))
+    for key, value in _files[name][1].items():
+        os.environ.setdefault(key, value)
 
 
 def env_int(name: str, default: int) -> int:
@@ -30,12 +48,13 @@ def env_bool(name: str, default: bool) -> bool:
     return default
 
 
-PRODUCTION = ("prod", "production")
+# Every other name counts as production, so a misspelt APP_ENV can never switch the protections off.
+NOT_PRODUCTION = ("", "dev", "development", "local", "test", "testing", "ci", "staging")
 
 
 def get_settings() -> dict:
     load_dotenv()
-    production = os.environ.get("APP_ENV", "dev").strip().lower() in PRODUCTION
+    production = os.environ.get("APP_ENV", "dev").strip().lower() not in NOT_PRODUCTION
     return {
         "app_name": os.environ.get("APP_NAME", "ticket-management-system"),
         "environment": os.environ.get("APP_ENV", "dev"),

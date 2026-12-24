@@ -5,6 +5,7 @@ import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from app.api.limits import MAX_ID, Hours
 from app.api.security import require_role
 from app.ml.serve import THRESHOLD, load_model, model_name, score_frame
 
@@ -13,11 +14,11 @@ router = APIRouter(tags=["model"])
 
 class ScoreIn(BaseModel):
     """What we know at the moment of prediction (Module 17's features)."""
-    estimate_hours: float = Field(ge=0)
-    attachments: int = Field(ge=1)
+    estimate_hours: Hours
+    attachments: int = Field(ge=1, le=MAX_ID)
     is_urgent: int = Field(ge=0, le=1)
-    customer_past_breaches: int = Field(ge=0)
-    queue_size: int = Field(ge=0)
+    customer_past_breaches: int = Field(ge=0, le=MAX_ID)
+    queue_size: int = Field(ge=0, le=MAX_ID)
     channel: Literal["email", "phone"]
 
 

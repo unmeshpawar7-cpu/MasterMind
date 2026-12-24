@@ -8,7 +8,7 @@ from contextlib import nullcontext
 from datetime import date, datetime, timezone
 
 from sqlalchemy.engine import Connection, Engine
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from app.api import permissions, sla, ticket_facts
 from app.api.errors import AppError, forbidden, not_found
@@ -23,6 +23,7 @@ from app.api.security import has_role
 
 log = logging.getLogger(__name__)
 CREATE_ATTEMPTS = 3
+NO_PRIVILEGE = "42501"   # PostgreSQL: the database login may not do this (app.db_roles)
 SPECIAL_ACTIONS = {"status": "status_changed", "priority": "priority_changed"}
 TEXT_FIELDS = {"description", "notes"}   # logged as "changed", without copying the text
 
@@ -53,7 +54,8 @@ class TicketService:
                 ctx = ticket_facts.Context(user["user_id"], has_role(user, "clerk"), datetime.now(timezone.utc),
                                            sla.load_targets(conn))
                 facts = ticket_facts.fetch(conn, tickets_repo.simple_conditions(query))
-                query.ids = [f.ticket_id for f in facts if ticket_facts.matches(f, history_filters, ctx)]
+                kept = {f.ticket_id for f in ticket_facts.matching(facts, history_filters, ctx)}
+                return tickets_repo.search_among(conn, query, kept)
             return tickets_repo.search(conn, query)
 
     def comments(self, user: dict, ticket_id: str) -> list[dict]:
@@ -80,8 +82,8 @@ class TicketService:
             except IntegrityError:
                 if self.connection is not None:
                     raise
-                # Two tickets created at the same moment took the same ID: try the next one.
-                log.warning("ticket ID collision on attempt %s; retrying", attempt)
+                # The IDs are locked, but a new customer's name can still be added twice at the same moment.
+                log.warning("ticket creation collided on attempt %s; retrying", attempt)
         raise AppError(409, "Could not create the ticket; please try again")
 
     def _insert(self, conn: Connection, user: dict, data: dict) -> dict:
@@ -89,6 +91,7 @@ class TicketService:
             self._active_category(conn, data["category_id"])
         if data.get("assignee_id") is not None:
             self._assignable_user(conn, data["assignee_id"])
+        tickets_repo.lock_numbering(conn)
         ticket_id = tickets_repo.next_ticket_id(conn)
         customer = data.get("customer") or user.get("full_name") or user["username"]
         tickets_repo.insert_ticket(conn, {
@@ -167,12 +170,17 @@ class TicketService:
 
     def delete(self, user: dict, ticket_id: str) -> None:
         """Admins only (checked by the endpoint). Comments go with the ticket; the activity log stays."""
-        with self._transaction() as conn:
-            ticket = tickets_repo.get(conn, ticket_id)
-            if ticket is None:
-                raise not_found(ticket_id)
-            tickets_repo.delete_ticket(conn, ticket_id)
-            activity_repo.record(conn, ticket_id, user["user_id"], "deleted", old_value=ticket["title"])
+        try:
+            with self._transaction() as conn:
+                ticket = tickets_repo.get(conn, ticket_id)
+                if ticket is None:
+                    raise not_found(ticket_id)
+                tickets_repo.delete_ticket(conn, ticket_id)
+                activity_repo.record(conn, ticket_id, user["user_id"], "deleted", old_value=ticket["title"])
+        except ProgrammingError as err:
+            if getattr(err.orig, "sqlstate", None) != NO_PRIVILEGE:
+                raise
+            raise forbidden("Deleting tickets is turned off on this server; close the ticket instead") from None
 
     # ------------------------------------------------------------ checks
 

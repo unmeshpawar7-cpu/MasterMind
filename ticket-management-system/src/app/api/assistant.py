@@ -8,6 +8,7 @@ from functools import lru_cache
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.api.limits import SafeText
 from app.api.mastermind import router as chat_router
 from app.api.security import require_role
 from app.llm.agent import OfflineAgentLLM, run
@@ -23,7 +24,7 @@ router = APIRouter(tags=["assistant"])
 router.include_router(chat_router, prefix="/api/v1/assistant")  # MasterMind AI chat (from main)
 
 
-class AskIn(BaseModel):
+class AskIn(SafeText):
     question: str = Field(max_length=2000)
 
 
@@ -71,9 +72,9 @@ def ask_assistant(body: AskIn, request: Request, local_only: bool = False) -> di
         raise HTTPException(status_code=400, detail=f"Question refused: {verdict.reason}")
     question, redacted = redact_pii(body.question)
     template, version, prompt_hash = load_prompt()
-    first = len(gateway.calls)
+    calls: list[dict] = []        # only this request's calls, however many others run at the same time
     try:
-        result, _ = run(question, Toolbox(request.app.state.store, retriever(local_only)), gateway, template=template)
+        result, _ = run(question, Toolbox(request.app.state.store, retriever(local_only)), gateway.recording(calls), template=template)
     except BudgetExceeded as err:
         record({"trace_id": trace_id, "outcome": "over budget", "question": question})
         raise HTTPException(status_code=429, detail=str(err)) from None
@@ -81,7 +82,6 @@ def ask_assistant(body: AskIn, request: Request, local_only: bool = False) -> di
         record({"trace_id": trace_id, "outcome": "model unavailable", "reason": str(err), "question": question})
         raise HTTPException(status_code=503, detail=f"Assistant unavailable: {err}") from None
     answer, out_verdict = check_output(result.answer, template)
-    calls = gateway.calls[first:]
     cost = round(sum(c["cost"] for c in calls), 6)
     latency = sum(c["latency_ms"] for c in calls)
     tools = [s["tool"] for s in result.steps]

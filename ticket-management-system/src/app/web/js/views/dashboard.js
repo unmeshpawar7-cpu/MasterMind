@@ -91,7 +91,7 @@ function activityTable(items, tickets) {
       const what = h("span", { class: "muted" }, h("strong", {}, personName(item.actor, "System")), " ", steps);
       return h("tr", {},
         h("td", { class: "id", "data-label": "Ticket" }, ticket ? h("a", { href: ticketHref(item.ticket_id) }, item.ticket_id) : item.ticket_id),
-        h("td", { class: "title-cell" }, ticket ? h("a", { href: ticketHref(item.ticket_id) }, ticket.title) : h("em", {}, "Deleted ticket"), what),
+        h("td", { class: "title-cell" }, ticket ? h("a", { href: ticketHref(item.ticket_id) }, ticket.title || "Untitled ticket") : h("em", {}, "Deleted ticket"), what),
         cell("Status", ticket ? statusBadge(ticket.status) : "—"),
         cell("Priority", ticket ? priorityBadge(ticket.priority) : "—"),
         cell("Assigned to", ticket ? personName(ticket.assignee, "Unassigned") : "—"),

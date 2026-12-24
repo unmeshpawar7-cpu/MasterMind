@@ -19,7 +19,7 @@ services:
 
   migrate:
     image: squad-app-api:dev
-    command: ["sh", "-c", "alembic upgrade head && python -m app.load"]
+    command: ["sh", "-c", "alembic upgrade head && python -m app.load --if-empty"]
     environment:
       DATABASE_URL: postgresql://app:${DB_PASSWORD}@db:5432/app
     depends_on:

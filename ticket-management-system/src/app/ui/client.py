@@ -13,7 +13,11 @@ PREFIX = "/api/v1/tickets"
 
 
 class UiError(Exception):
-    """Something the person using the UI should read."""
+    """Something the person using the UI should read. signed_out: the API no longer accepts the token."""
+
+    def __init__(self, message: str, *, signed_out: bool = False):
+        super().__init__(message)
+        self.signed_out = signed_out
 
 
 def friendly_error(response: httpx.Response) -> str:
@@ -45,15 +49,22 @@ class ApiClient:
     def _headers(self) -> dict:
         return {"Authorization": f"Bearer {self.token}"} if self.token else {}
 
+    def _send(self, method: str, path: str, **options) -> httpx.Response:
+        """One request; a UiError instead of a technical one when the API does not answer."""
+        try:
+            return self.http.request(method, path, **options)
+        except httpx.TransportError as err:
+            raise UiError("The ticket API is not answering. Check that it is running, then try again.") from err
+
     def _check(self, response: httpx.Response) -> dict:
         """The JSON body of a success; a UiError with a friendly sentence otherwise."""
         if response.is_success:
             return response.json()
-        raise UiError(friendly_error(response))
+        raise UiError(friendly_error(response), signed_out=response.status_code == 401)
 
     def login(self, username: str, password: str) -> str:
         """Log in and keep the token; UiError if the API says no."""
-        response = self.http.post("/token", data={"username": username, "password": password})
+        response = self._send("POST", "/token", data={"username": username, "password": password})
         self.token = self._check(response)["access_token"]
         return self.token
 
@@ -62,13 +73,13 @@ class ApiClient:
         params = {"limit": limit, "offset": offset}
         if status is not None:
             params["status"] = status
-        return self._check(self.http.get(PREFIX, params=params, headers=self._headers()))
+        return self._check(self._send("GET", PREFIX, params=params, headers=self._headers()))
 
     def get(self, key: str) -> dict:
-        return self._check(self.http.get(f"{PREFIX}/{key}", headers=self._headers()))
+        return self._check(self._send("GET", f"{PREFIX}/{key}", headers=self._headers()))
 
     def create(self, record: dict) -> dict:
-        return self._check(self.http.post(PREFIX, json=record, headers=self._headers()))
+        return self._check(self._send("POST", PREFIX, json=record, headers=self._headers()))
 
     def update(self, key: str, changes: dict) -> dict:
-        return self._check(self.http.patch(f"{PREFIX}/{key}", json=changes, headers=self._headers()))
+        return self._check(self._send("PATCH", f"{PREFIX}/{key}", json=changes, headers=self._headers()))

@@ -20,7 +20,6 @@ ticket's history, so both the list and the dashboard decide them with matches() 
 The dashboard counts with matches() for every parameter, so its numbers and the list agree by construction.
 """
 from dataclasses import dataclass
-from functools import lru_cache
 from typing import TYPE_CHECKING
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -39,6 +38,7 @@ UNRESOLVED = ("new", "in_progress", "pending")
 FIRST_RESPONSE = (("under_1h", "Under 1 hour", 0, 3_600), ("1_4h", "1 to 4 hours", 3_600, 14_400),
                   ("4_24h", "4 to 24 hours", 14_400, 86_400), ("over_24h", "Over 24 hours", 86_400, None),
                   ("none", "No response yet", None, None))
+EARLIEST, LATEST = date(1971, 1, 1), date(2999, 12, 30)
 COMPLEX = frozenset({"sla", "waiting_on_me", "resolved_from", "resolved_to", "backlog_on", "first_response",
                      "resolved_in_app"})
 
@@ -49,8 +49,15 @@ def local_day(moment: datetime) -> date:
 
 
 def day_start(day: date) -> datetime:
-    """Midnight at the start of a local day, as a UTC time."""
+    """Midnight at the start of a local day, as a UTC time. Days no ticket can have are moved to EARLIEST or LATEST:
+    the system clock functions cannot convert them, and the comparison comes out the same."""
+    day = min(max(day, EARLIEST), LATEST)
     return datetime.combine(day, time.min).astimezone().astimezone(timezone.utc)
+
+
+def day_end(day: date) -> datetime:
+    """Midnight at the end of a local day, as a UTC time."""
+    return day_start(min(day, LATEST) + timedelta(days=1))
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,55 +146,99 @@ def waiting_on(f: Fact, ctx: Context) -> bool:
     return f.reporter_id == ctx.user_id and f.status == "pending"
 
 
-@lru_cache(maxsize=4096)
-def _day(text: str) -> date:
-    return date.fromisoformat(text)
+def _person(value: str, ctx: Context) -> int | None:
+    return None if value == "none" else ctx.user_id if value == "me" else int(value)
 
 
-@lru_cache(maxsize=4096)
-def _end_of_day(text: str) -> datetime:
-    return day_start(date.fromisoformat(text) + timedelta(days=1))
+def _always(_: Fact) -> bool:
+    return True
 
 
-@lru_cache(maxsize=256)
-def _values(text: str) -> frozenset[str]:
-    return frozenset(text.split(","))
+# For each parameter: read its value once, and give back the test for one ticket. A dashboard counts dozens of
+# figures over every ticket, so nothing that is the same for all tickets may be worked out inside the test.
+
+def _status(v, ctx):
+    wanted = frozenset(v.split(","))
+    return lambda f: f.status in wanted
 
 
-def _in_set(value: str, allowed: str) -> bool:
-    return value in _values(allowed)
+def _priority(v, ctx):
+    wanted = frozenset(v.split(","))
+    return lambda f: f.priority in wanted
 
 
-def _assignee(f: Fact, value: str, ctx: Context) -> bool:
-    if value == "none":
-        return f.assignee_id is None
-    return f.assignee_id == (ctx.user_id if value == "me" else int(value))
+def _category(v, ctx):
+    wanted = None if v == "none" else int(v)
+    return lambda f: f.category_id == wanted
+
+
+def _assignee(v, ctx):
+    wanted = _person(v, ctx)
+    return lambda f: f.assignee_id == wanted
+
+
+def _customer(v, ctx):
+    wanted = int(v)
+    return lambda f: f.customer_id == wanted
+
+
+def _from(name):
+    def check(v, ctx):
+        first = date.fromisoformat(v)
+        return lambda f: getattr(f, name) >= first
+    return check
+
+
+def _to(name):
+    def check(v, ctx):
+        last = date.fromisoformat(v)
+        return lambda f: getattr(f, name) <= last
+    return check
+
+
+def _resolved(v, ctx, after: bool):
+    day = date.fromisoformat(v)
+    return (lambda f: f.done_in_app and f.done_day >= day) if after else (lambda f: f.done_in_app and f.done_day <= day)
+
+
+def _backlog(v, ctx):
+    moment = day_end(date.fromisoformat(v))
+    return lambda f: in_backlog(f, moment)
 
 
 CHECKS = {
-    "status": lambda f, v, ctx: _in_set(f.status, v),
-    "priority": lambda f, v, ctx: _in_set(f.priority, v),
-    "category_id": lambda f, v, ctx: f.category_id is None if v == "none" else f.category_id == int(v),
+    "status": _status,
+    "priority": _priority,
+    "category_id": _category,
     "assignee": _assignee,
-    "customer_id": lambda f, v, ctx: f.customer_id == int(v),
-    "open_only": lambda f, v, ctx: v != "true" or f.status in UNRESOLVED,
-    "mine": lambda f, v, ctx: v != "true" or f.reporter_id == ctx.user_id,
-    "created_from": lambda f, v, ctx: f.created_day >= _day(v),
-    "created_to": lambda f, v, ctx: f.created_day <= _day(v),
-    "opened_from": lambda f, v, ctx: f.opened_on >= _day(v),
-    "opened_to": lambda f, v, ctx: f.opened_on <= _day(v),
-    "sla": lambda f, v, ctx: sla.state(f.status, f.priority, f.created, ctx.now, ctx.targets) == v,
-    "waiting_on_me": lambda f, v, ctx: v != "true" or waiting_on(f, ctx),
-    "resolved_from": lambda f, v, ctx: f.done_in_app and f.done_day >= _day(v),
-    "resolved_to": lambda f, v, ctx: f.done_in_app and f.done_day <= _day(v),
-    "backlog_on": lambda f, v, ctx: in_backlog(f, _end_of_day(v)),
-    "first_response": lambda f, v, ctx: first_response_bucket(f) == v,
-    "resolved_in_app": lambda f, v, ctx: (f.first_done_at is not None) == (v == "true"),
+    "customer_id": _customer,
+    "open_only": lambda v, ctx: (lambda f: f.status in UNRESOLVED) if v == "true" else _always,
+    "mine": lambda v, ctx: (lambda f: f.reporter_id == ctx.user_id) if v == "true" else _always,
+    "created_from": _from("created_day"),
+    "created_to": _to("created_day"),
+    "opened_from": _from("opened_on"),
+    "opened_to": _to("opened_on"),
+    "sla": lambda v, ctx: lambda f: sla.state(f.status, f.priority, f.created, ctx.now, ctx.targets) == v,
+    "waiting_on_me": lambda v, ctx: (lambda f: waiting_on(f, ctx)) if v == "true" else _always,
+    "resolved_from": lambda v, ctx: _resolved(v, ctx, after=True),
+    "resolved_to": lambda v, ctx: _resolved(v, ctx, after=False),
+    "backlog_on": _backlog,
+    "first_response": lambda v, ctx: lambda f: first_response_bucket(f) == v,
+    "resolved_in_app": lambda v, ctx: lambda f: (f.first_done_at is not None) == (v == "true"),
 }
 
 
+def matching(facts: list[Fact], query: dict[str, str], ctx: Context) -> list[Fact]:
+    """The tickets that meet every condition of the query (q, the text search, is decided in SQL)."""
+    for key, value in query.items():
+        if key != "q":
+            check = CHECKS[key](value, ctx)
+            facts = [f for f in facts if check(f)]
+    return facts
+
+
 def matches(f: Fact, query: dict[str, str], ctx: Context) -> bool:
-    return all(CHECKS[key](f, value, ctx) for key, value in query.items() if key != "q")
+    return bool(matching([f], query, ctx))
 
 
 # ---------------------------------------------------------------- combining a filter with a widget's own condition
@@ -243,8 +294,9 @@ class Counter:
         self.ctx = ctx
         self.filters = filters
         self.in_range_query = {**filters, **period}
-        self.filtered = [f for f in facts if matches(f, filters, ctx)]
-        self.in_range = [f for f in self.filtered if matches(f, period, ctx)]
+        self.filtered = matching(facts, filters, ctx)
+        self.in_range = matching(self.filtered, period, ctx)
+        self._counted: dict[tuple, int] = {}       # several widgets show the same figure: count it once
 
     def count(self, extra: dict[str, str], *, in_range: bool = True) -> dict:
         base = self.in_range_query if in_range else self.filters
@@ -252,7 +304,10 @@ class Counter:
         if query is None:
             return {"value": 0, "query": None}
         pool = self.in_range if in_range else self.filtered
-        return {"value": sum(1 for f in pool if matches(f, narrowing, self.ctx)), "query": query}
+        key = (in_range, *sorted(narrowing.items()))
+        if key not in self._counted:
+            self._counted[key] = len(matching(pool, narrowing, self.ctx))
+        return {"value": self._counted[key], "query": query}
 
 
 def to_ticket_query(params: dict[str, str], user_id: int, **paging) -> tuple["TicketQuery", dict[str, str]]:

@@ -71,7 +71,7 @@ def create_view(role: str):
         new_id = st.text_input("ticket_id", key="new_id", placeholder="T-131")
         new_party = st.text_input("customer", key="new_party")
         new_num = st.number_input("estimate_hours", min_value=0.0, key="new_num")
-        new_date = st.date_input("opened_on", value=date(2027, 1, 15), key="new_date")
+        new_date = st.date_input("opened_on", value=date.today(), key="new_date")
         new_status = st.selectbox("status", STATUSES, key="new_status")
         submitted = st.form_submit_button("Create", key="create_submit")
     if submitted:
@@ -100,9 +100,12 @@ def main():
             list_view()
         with create:
             create_view(role)
-    except UiError as error:               # for example an expired token: back to the login screen
-        st.session_state.pop("token", None)
-        st.error(f"{error} Please log in again.")
+    except UiError as error:
+        if error.signed_out:               # for example an expired token: back to the login screen
+            st.session_state.pop("token", None)
+            st.error(f"{error} Please log in again.")
+        else:
+            st.error(str(error))
 
 
 main()

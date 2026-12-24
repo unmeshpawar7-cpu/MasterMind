@@ -15,6 +15,7 @@ from app.llm.client import Reply
 
 
 CACHE_SIZE = 512   # answers kept for repeats; the oldest go first
+KEEP_CALLS = 1000  # the latest calls kept in memory; the traces keep everything
 
 
 class BudgetExceeded(Exception):
@@ -45,7 +46,8 @@ class Gateway:
         self.spent = 0.0
         self.day = today()                   # the budget is per day (UTC): spending starts again at midnight
         self.cache: OrderedDict[str, Reply] = OrderedDict()
-        self.calls: list[dict] = []          # one entry per complete(): route, model, cached, cost, latency_ms, tokens
+        self.calls: list[dict] = []          # the latest complete() calls: route, model, cached, cost, latency_ms, tokens
+        self.total = self.total_cached = 0   # calls today
         self._lock = threading.Lock()        # requests run in parallel threads: one cache, one budget
 
     @property
@@ -62,8 +64,21 @@ class Gateway:
         price_in, price_out = self.prices[route]
         return round(((reply.input_tokens or 0) * price_in + (reply.output_tokens or 0) * price_out) / 1_000_000, 6)
 
-    def complete(self, system: str, user: str, temperature: float = 0.0, max_tokens: int = 600) -> Reply:
-        """Cache first; then the budget; then the routed model. Record every call in self.calls."""
+    def recording(self, calls: list[dict]) -> "Recorded":
+        """The same gateway for one request: that request's own calls are also added to `calls`."""
+        return Recorded(self, calls)
+
+    def _log(self, call: dict, record: list[dict] | None) -> None:
+        self.total += 1
+        self.total_cached += call["cached"]
+        self.calls.append(call)
+        del self.calls[:-KEEP_CALLS]
+        if record is not None:
+            record.append(call)
+
+    def complete(self, system: str, user: str, temperature: float = 0.0, max_tokens: int = 600,
+                 record: list[dict] | None = None) -> Reply:
+        """Cache first; then the budget; then the routed model. Every call goes in self.calls (and in record)."""
         route = self.route(user)
         model = self.strong if route == "strong" else self.small
         key = hashlib.sha256(f"{model.name}\n{system}\n{user}".encode()).hexdigest()
@@ -71,7 +86,7 @@ class Gateway:
             self._roll_day()
             if key in self.cache:
                 self.cache.move_to_end(key)
-                self.calls.append({"route": route, "model": model.name, "cached": True, "cost": 0.0, "latency_ms": 0, "tokens": 0})
+                self._log({"route": route, "model": model.name, "cached": True, "cost": 0.0, "latency_ms": 0, "tokens": 0}, record)
                 return self.cache[key]
             if self.spent >= self.budget:
                 raise BudgetExceeded(f"daily LLM budget of {self.budget} reached")
@@ -84,14 +99,14 @@ class Gateway:
             self.cache[key] = reply
             while len(self.cache) > CACHE_SIZE:
                 self.cache.popitem(last=False)
-            self.calls.append({"route": route, "model": model.name, "cached": False, "cost": cost, "latency_ms": latency_ms,
-                               "tokens": (reply.input_tokens or 0) + (reply.output_tokens or 0)})
-            del self.calls[:-1000]           # keep the latest 1000 calls for usage(); traces keep everything
+            self._log({"route": route, "model": model.name, "cached": False, "cost": cost, "latency_ms": latency_ms,
+                       "tokens": (reply.input_tokens or 0) + (reply.output_tokens or 0)}, record)
         return reply
 
     def _roll_day(self) -> None:
         if (now := today()) != self.day:
             self.day, self.spent = now, 0.0
+            self.total = self.total_cached = 0
 
     def usage(self) -> dict:
         """Today's spend against the budget, calls, cache hits, p95 latency and the models in use."""
@@ -99,8 +114,18 @@ class Gateway:
             self._roll_day()
             fresh = [c["latency_ms"] for c in self.calls if not c["cached"]]
             return {"day": self.day, "spent": round(self.spent, 6), "daily_budget": self.budget,
-                    "calls": len(self.calls), "cached_calls": sum(c["cached"] for c in self.calls),
+                    "calls": self.total, "cached_calls": self.total_cached,
                     "p95_latency_ms": p95(fresh), "models": {"small": self.small.name, "strong": self.strong.name}}
+
+
+class Recorded:
+    """One request's view of the gateway (see Gateway.recording); it completes like any other model."""
+
+    def __init__(self, gateway: Gateway, calls: list[dict]):
+        self.gateway, self.calls, self.name = gateway, calls, gateway.name
+
+    def complete(self, system: str, user: str, temperature: float = 0.0, max_tokens: int = 600) -> Reply:
+        return self.gateway.complete(system, user, temperature, max_tokens, record=self.calls)
 
 
 def from_env() -> Gateway:

@@ -6,7 +6,7 @@ descriptions and asks for a tool; OUR code checks the arguments and runs it. Too
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app.api.store import ID
 
@@ -21,6 +21,11 @@ class CountArgs(BaseModel):
 
 class RecordArgs(BaseModel):
     key: str = Field(pattern=ID_PATTERN)
+
+    @field_validator("key", mode="before")
+    @classmethod
+    def capitals(cls, value):
+        return value.strip().upper() if isinstance(value, str) else value      # people also write t-101
 
 
 class SearchArgs(BaseModel):
@@ -69,5 +74,5 @@ class Toolbox:
 
 def find_id(text: str) -> str | None:
     """An ID in free text, if there is one (used by the offline stand-in)."""
-    m = re.search(ID_PATTERN.strip("^$"), text)
-    return m.group(0) if m else None
+    m = re.search(rf"\b{ID_PATTERN.strip('^$')}\b", text, flags=re.I)
+    return m.group(0).upper() if m else None

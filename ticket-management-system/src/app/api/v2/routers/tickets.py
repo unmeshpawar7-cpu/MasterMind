@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, Response
 
 from app.api.deps import Admin, SignedIn, Tickets
 from app.api.errors import responses
+from app.api.limits import ID_DIGITS, MAX_ID, RecordId
 from app.api.security import has_role
 from app.api.repositories.tickets import SORTS
 from app.api.ticket_facts import to_ticket_query
@@ -35,11 +36,11 @@ def list_tickets(user: SignedIn, tickets: Tickets,
                  open_only: bool = Query(False, description="Only unresolved tickets: new, in_progress and pending"),
                  priority: str | None = Query(None, pattern=PRIORITY_LIST, examples=["high,critical"],
                                               description="One priority, or several separated by commas"),
-                 category_id: str | None = Query(None, pattern=r"^(none|\d+)$",
+                 category_id: str | None = Query(None, pattern=rf"^(none|{ID_DIGITS})$",
                                                  description="A category's id, or none (no category)"),
-                 assignee: str | None = Query(None, pattern=r"^(me|none|\d+)$",
+                 assignee: str | None = Query(None, pattern=rf"^(me|none|{ID_DIGITS})$",
                                               description="me, none (unassigned) or a user_id"),
-                 customer_id: int | None = None,
+                 customer_id: RecordId | None = None,
                  mine: bool = Query(False, description="Only tickets I reported"),
                  created_from: date | None = Query(None, description="Created on or after this day (server time zone)"),
                  created_to: date | None = Query(None, description="Created on or before this day"),
@@ -57,7 +58,7 @@ def list_tickets(user: SignedIn, tickets: Tickets,
                  sort: SortField = "updated_at",
                  order: Literal["asc", "desc"] = "desc",
                  limit: int = Query(20, ge=1, le=100),
-                 offset: int = Query(0, ge=0)) -> TicketPage:
+                 offset: int = Query(0, ge=0, le=MAX_ID)) -> TicketPage:
     """A page of tickets. Requesters only ever see the tickets they reported. Every dashboard number links here
     with the parameters that show exactly the tickets it counts."""
     given = {"q": q, "status": status, "open_only": open_only, "priority": priority, "category_id": category_id,

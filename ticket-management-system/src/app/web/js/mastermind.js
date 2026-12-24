@@ -13,6 +13,16 @@ function wantsTicketForm(message) {
     && !["ticket", "a ticket", "the ticket", "support ticket"].includes(intent);
 }
 
+// A random UUID. Browsers offer crypto.randomUUID only over HTTPS or on localhost; getRandomValues works everywhere.
+function newId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
 const base = "/api/v1/assistant";
 const quick = ["Create a ticket", "Track my tickets", "Troubleshoot an issue", "Summarize a ticket",
   "Show my pending tickets", "Explore dashboard"];
@@ -112,7 +122,7 @@ export function mount() {
       if (!item.panel) {
         const card = item.tool === "risk" ? riskCard(item.estimate) : askCard(true);
         // Several messages can show the same form at once, so each copy gets its own ids.
-        const prefix = crypto.randomUUID() + "-";
+        const prefix = newId() + "-";
         for (const control of card.querySelectorAll("[id]")) control.id = prefix + control.id;
         for (const label of card.querySelectorAll("label[for]")) label.htmlFor = prefix + label.htmlFor;
         const output = card.querySelector(".assistant-output");
@@ -262,7 +272,7 @@ export function mount() {
       if (question.length > 1000) throw new Error("Your combined description is too long. Start a new ticket with a shorter description.");
       const response = await fetch(base + "/chat", {
         method: "POST", signal, headers: { Authorization: "Bearer " + session.token, "Content-Type": "application/json" },
-        body: JSON.stringify({ message: question, ticket, issue, request_id: crypto.randomUUID() })
+        body: JSON.stringify({ message: question, ticket, issue, request_id: newId() })
       });
       if (response.status === 401) { session.clear(); window.dispatchEvent(new CustomEvent("session-expired", { detail: "Sign in again." })); return; }
       if (!response.ok) {

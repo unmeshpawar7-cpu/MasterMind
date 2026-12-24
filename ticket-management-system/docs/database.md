@@ -257,7 +257,8 @@ Primary keys and UNIQUE rules (`username`, `email`, `customers.name`, `categorie
 | 6 | 929260df3cf2 | add ticket_comments and ticket_activity | ticket management |
 | 7 | 2f1116692cbf | add pipeline_runs and pipeline_rejections | ticket pipeline |
 | 8 | a7d3c5e91b42 | add sla_targets with the default hours per priority | dashboard |
-| 9 | m29a0priority | add customers.priority, nullable (an expand step: backfill and NOT NULL come later) | 29 |
+| 9 | b428731d9aa1 | add assistant_actions, the audit trail of changes confirmed in the chat | MasterMind AI |
+| 10 | m29a0priority | add customers.priority, nullable (an expand step: backfill and NOT NULL come later) | 29 |
 
 Every change is **backward compatible** (Module 7's expand step): new columns are optional or filled by a
 server default, so Module 7's loader, Module 12's pipeline and API v1 keep working unchanged.
@@ -282,8 +283,10 @@ uv run alembic history             # list them
 
 | Command | What it does |
 | --- | --- |
-| `uv run python -m app.load` | Replaces customers and tickets with the 30 reference tickets in `data/tickets_db.csv` (Module 7), clearing comments and history too. It refuses while the app holds its own tickets (`T-1000`+) or comments; `--force` resets anyway. |
-| `uv run python -m app.seed` | Creates the bootstrap accounts from `config/users.json`, the six default categories, and **demo data**: titles, descriptions, priorities, categories and assignees for tickets that have no title yet, plus a few comments. Safe to run again; it never overwrites a ticket that already has a title. |
+| `uv run python -m app.load` | Replaces customers and tickets with the 30 reference tickets in `data/tickets_db.csv` (Module 7), clearing comments and history too. It refuses while the database holds anything made in the app: other tickets, comments or recorded changes; `--force` resets anyway. |
+| `uv run python -m app.load --if-empty` | The same load, but only into a database that was never used. On any other database it changes nothing and exits 0, so the container stacks can run it at every start. |
+| `uv run python -m app.seed` | Creates the bootstrap accounts from `config/users.json`, the six default categories, and **demo data**: titles, descriptions, priorities, categories and assignees for tickets that have no title yet, plus a few comments. Safe to run again; it never overwrites a ticket that already has a title. With `APP_ENV=prod` it creates only the categories, because the training passwords are public. |
+| `uv run python -m app.seed --admin <username>` | Creates one admin account and asks for its password (or reads `ADMIN_PASSWORD` or `ADMIN_PASSWORD_FILE`). This is the way into a new production database. |
 | `uv run python -m app.seed --no-demo` | Accounts and categories only. |
 | `uv run python -m app.etl run <file>` | The ticket pipeline: validates a feed and upserts the accepted rows into tickets, with history entries and a run record. Owns the same four fields. See [pipeline.md](pipeline.md). |
 | `uv run python -m app.pipeline backfill --start 2026-12-14 --end 2026-12-16` | Module 12's pipeline: upserts landed changes into tickets. It owns only `customer_id`, `estimate_hours`, `opened_on` and `status`, so ticket-management fields survive every rerun. |

@@ -9,7 +9,7 @@ import { activityList } from "./dashboard.js";
 
 const ACTIONS = [["", "Any action"], ["created", "Created"], ["updated", "Updated"], ["status_changed", "Status changed"],
   ["priority_changed", "Priority changed"], ["assigned", "Assigned"], ["unassigned", "Unassigned"],
-  ["commented", "Commented"], ["deleted", "Deleted"]];
+  ["commented", "Commented"], ["deleted", "Deleted"], ["imported", "Imported"], ["seeded", "Seeded"]];
 
 // Hours to resolve a ticket of each priority; the dashboard's SLA counts use them from the next refresh.
 function slaTargetsCard(targets) {

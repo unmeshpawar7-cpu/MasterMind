@@ -34,7 +34,8 @@ def get_engine(url: str | None = None) -> Engine:
     url = with_driver(url) if url else database_url()
     if url.startswith("sqlite:///") and url != "sqlite:///:memory:":
         Path(url[len("sqlite:///"):]).parent.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(url)
+    # pre_ping: a connection the server closed (a restart, a failover) is replaced before it is used.
+    engine = create_engine(url, pool_pre_ping=not url.startswith("sqlite"))
     if engine.dialect.name == "sqlite":
         # SQLite checks foreign keys only when asked, once per connection.
         @event.listens_for(engine, "connect")

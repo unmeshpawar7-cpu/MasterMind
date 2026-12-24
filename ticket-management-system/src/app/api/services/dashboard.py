@@ -24,7 +24,7 @@ from app.api.repositories import tickets as tickets_repo
 from app.api.repositories import users as users_repo
 from app.api.repositories.tickets import OPEN_STATUSES
 from app.api.security import has_role
-from app.api.ticket_facts import FIRST_RESPONSE, Context, Counter, day_start, fetch, to_ticket_query
+from app.api.ticket_facts import EARLIEST, FIRST_RESPONSE, Context, Counter, day_end, day_start, fetch, to_ticket_query
 from app.schema import PRIORITIES, ROLE_NAMES, STATUSES, tickets, users
 
 RANGE_DAYS = {"today": 1, "7d": 7, "30d": 30, "90d": 90}
@@ -76,6 +76,8 @@ def resolve_period(f: DashboardFilters, today: date, earliest: date | None) -> d
             raise AppError(422, "The range must start on or before the day it ends")
         if f.end > today:
             raise AppError(422, "The range cannot end after today")
+        if f.start < EARLIEST:
+            raise AppError(422, f"The range cannot start before {EARLIEST.year}")
         start, end = f.start, f.end
     else:   # all time: every ticket counts; the time charts cover at most the last MAX_DAYS days
         start, end = max(min(earliest or today, today), today - timedelta(days=MAX_DAYS - 1)), today
@@ -158,7 +160,7 @@ class DashboardService:
             counter, period = self._counter(facts, filters, ctx, today)
             sql_filters = tickets_repo.simple_conditions(to_ticket_query(filters.params(), user["user_id"])[0])
             window = {} if filters.range == "all" else {"since": day_start(period["from"]),
-                                                        "until": day_start(period["to"] + timedelta(days=1))}
+                                                        "until": day_end(period["to"])}
             recent, _ = activity_repo.recent(conn, limit=RECENT_ACTIVITY, reporter_id=mine, skip_actions=MAINTENANCE,
                                              ticket_where=tuple(sql_filters), **window)
             current = tickets_repo.by_ids(conn, sorted({r["ticket_id"] for r in recent}))

@@ -3,9 +3,10 @@ import re
 from functools import lru_cache
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import ConfigDict, Field, ValidationError, field_validator
 
 from app.api.errors import AppError, forbidden
+from app.api.limits import SafeText
 from app.api.repositories.tickets import TicketQuery
 from app.api.security import has_role
 from app.api.services.categories import CategoryService
@@ -19,7 +20,7 @@ from app.llm.guardrails import check_output, looks_like_injection
 from app.llm.search import Retriever
 
 
-class Message(BaseModel):
+class Message(SafeText):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     message: str = Field(min_length=1, max_length=1000)
     ticket: str | None = Field(None, pattern=r"^T-\d{3,9}$")
@@ -152,7 +153,10 @@ def dashboard(engine, user, q):
     if r["average_hours"] is not None:
         lines.append(f"Average time to resolve: {r['average_hours']} hours.")
     if re.search(r"sla|overdue|breach", q):
-        lines.append("Verified SLA breaches are unavailable. First-response working hours and pauses aren't tracked.")
+        states = {s["key"]: s["value"] for s in stats["sla"]["states"]}
+        lines.append(f"SLA of open tickets: {states['breached']} breached, {states['at_risk']} at risk, "
+                     f"{states['on_track']} on track.")
+        lines.append("The clock runs from creation; working hours and pauses aren't tracked.")
         lines.append("Open by age: " + ", ".join(f"{a['label']}: {a['value']}" for a in report["backlog_age"]))
     return {"text": "\n".join(lines), "link": "dashboard"}
 

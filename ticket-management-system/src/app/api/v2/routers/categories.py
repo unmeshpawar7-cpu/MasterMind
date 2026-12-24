@@ -3,6 +3,7 @@ from fastapi import APIRouter, Query, Response
 
 from app.api.deps import Admin, Categories, SignedIn
 from app.api.errors import AppError, responses
+from app.api.limits import RecordId
 from app.api.security import has_role
 from app.api.v2.schemas import CategoryIn, CategoryOut, CategoryUpdate
 
@@ -23,7 +24,7 @@ def create_category(body: CategoryIn, admin: Admin, categories: Categories, resp
 
 
 @router.patch("/{category_id}", response_model=CategoryOut, responses=responses(400, 401, 403, 404, 409))
-def update_category(category_id: int, body: CategoryUpdate, admin: Admin, categories: Categories) -> dict:
+def update_category(category_id: RecordId, body: CategoryUpdate, admin: Admin, categories: Categories) -> dict:
     changes = body.changes()
     if not changes:
         raise AppError(400, "Send at least one field to change")
@@ -31,7 +32,7 @@ def update_category(category_id: int, body: CategoryUpdate, admin: Admin, catego
 
 
 @router.delete("/{category_id}", status_code=204, responses=responses(401, 403, 404, 409))
-def delete_category(category_id: int, admin: Admin, categories: Categories) -> Response:
+def delete_category(category_id: RecordId, admin: Admin, categories: Categories) -> Response:
     """Delete an unused category; a category in use can only be deactivated."""
     categories.delete(category_id)
     return Response(status_code=204)

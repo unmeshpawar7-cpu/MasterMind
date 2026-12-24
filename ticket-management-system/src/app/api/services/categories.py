@@ -1,7 +1,7 @@
 """Ticket categories: everyone reads the active ones; admins manage them."""
 from sqlalchemy.engine import Engine
 
-from app.api.errors import AppError, not_found
+from app.api.errors import AppError, conflict, not_found
 from app.api.repositories import categories as categories_repo
 
 
@@ -14,14 +14,14 @@ class CategoryService:
             return categories_repo.list_all(conn, include_inactive)
 
     def create(self, name: str, description: str | None) -> dict:
-        with self.engine.begin() as conn:
+        with conflict(f"A category called {name} already exists"), self.engine.begin() as conn:
             if categories_repo.name_in_use(conn, name):
                 raise AppError(409, f"A category called {name} already exists")
             category_id = categories_repo.create(conn, name, description)
             return categories_repo.get(conn, category_id)
 
     def update(self, category_id: int, changes: dict) -> dict:
-        with self.engine.begin() as conn:
+        with conflict("A category with that name already exists"), self.engine.begin() as conn:
             if categories_repo.get(conn, category_id) is None:
                 raise not_found(f"Category {category_id}")
             if "name" in changes and categories_repo.name_in_use(conn, changes["name"], category_id):
@@ -32,7 +32,7 @@ class CategoryService:
 
     def delete(self, category_id: int) -> None:
         """Only an unused category can be deleted; a used one can be deactivated instead."""
-        with self.engine.begin() as conn:
+        with conflict("A ticket has just started using this category; deactivate it instead"), self.engine.begin() as conn:
             category = categories_repo.get(conn, category_id)
             if category is None:
                 raise not_found(f"Category {category_id}")

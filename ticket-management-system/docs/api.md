@@ -54,10 +54,10 @@ password, or when an admin changes the user's role, deactivates them or resets t
 | 401 | `unauthorized` | No token, or a token that is invalid, expired or revoked; also a wrong username or password. Comes with `WWW-Authenticate: Bearer` |
 | 403 | `forbidden` | Signed in, but the role or ownership does not allow it |
 | 404 | `not_found` | No such resource, **or** a ticket the caller may not see (no hint either way) |
-| 409 | `conflict` | Duplicate username, email or category; a category in use; locking yourself out |
+| 409 | `conflict` | Duplicate username, email, category or ticket ID, also when two requests arrive together; a category in use; locking yourself out |
 | 413 | `payload_too_large` | The request body is over `MAX_BODY_BYTES` (1 MiB by default), declared or streamed |
-| 422 | `validation_error` | The body or query does not match the schema (unknown fields are refused) |
-| 429 | `too_many_requests` | Too many failed logins for that username; see `Retry-After` |
+| 422 | `validation_error` | The body or query does not match the schema (unknown fields are refused), or holds a value the database cannot store, such as a NUL character |
+| 429 | `too_many_requests` | Too many wrong passwords for that username, at sign-in or when changing the password; see `Retry-After` |
 | 500 | `internal_error` | Unexpected failure; the message carries the request ID, never internal details |
 
 **Paging.** Lists take `limit` (1–100) and `offset` (≥ 0) and answer
@@ -107,7 +107,7 @@ curl -s -X POST http://127.0.0.1:8000/api/v2/auth/login \
 | `GET /tickets/{id}` | user | 200 `TicketDetail`; 404 if missing or not visible |
 | `PATCH /tickets/{id}` | user (own, not closed) / clerk | 200 `TicketDetail`; 400 empty body; 403 field not allowed |
 | `POST /tickets/{id}/assign` | clerk | body `{"assignee_id": 3}` or `{"assignee_id": null}`; 200 `TicketDetail`; 400 not an active agent or admin |
-| `DELETE /tickets/{id}` | admin | 204; comments are deleted with it, the activity history is kept |
+| `DELETE /tickets/{id}` | admin | 204; comments are deleted with it, the activity history is kept. 403 on servers whose database login may not delete tickets (`app.db_roles`, used in staging): close the ticket instead |
 | `GET /tickets/{id}/comments` | user (visible ticket) | 200 `[Comment]`, oldest first |
 | `POST /tickets/{id}/comments` | reporter or clerk | body `{"body": "..."}` (1–5,000 characters); 201 `Comment`; viewers get 403 |
 | `GET /tickets/{id}/activity` | user (visible ticket) | 200 `[Activity]`, newest first |
@@ -307,4 +307,4 @@ Operations (Module 28), on every route:
 - Both use the same bearer token as v2, so the web UI's **Assistant** page calls them directly.
 - The assistant only reads (ticket counts, one ticket, the handbook). Requesters get 403 because v1 tools see every ticket.
 - Browser apps on the origins in `CORS_ORIGINS` (default `http://localhost:5173` and `http://localhost:4200`) may
-  call the API with GET, POST and PATCH and the `Authorization` and `Content-Type` headers (Module 16).
+  call the API with GET, POST, PUT, PATCH and DELETE and the `Authorization` and `Content-Type` headers (Module 16).

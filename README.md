@@ -625,7 +625,7 @@ Content-Type: application/json
 | 409 | Conflict, for example the username is taken |
 | 413 | The request is too large |
 | 422 | A field is missing or wrong, or the chat refused the message |
-| 429 | Too many failed sign-ins; wait and try again |
+| 429 | Too many wrong passwords; wait and try again |
 | 503 | A part is not ready, for example the database or the risk model |
 
 ---
@@ -754,7 +754,8 @@ The second command prints a random text. Open `.env` and paste it after `JWT_SEC
 
 ### Step 4. Set up the database
 
-> **Only for a new database.** `app.load` resets the sample tickets. Skip this step if you already have data to keep.
+> **Only for a new database.** `app.load` resets the tickets. It refuses when the app was already used, but skip this step
+> anyway if you already have data to keep.
 
 ```bash
 uv run alembic upgrade head
@@ -798,7 +799,8 @@ This one command starts **both**. The backend also serves the web app, so there 
 | `vera` | `vera-pass-1` | Viewer |
 | `uma` | `uma-pass-1` | Requester |
 
-These passwords are public training data. Never run `app.seed` on a shared or production database.
+These passwords are public training data. Never use these accounts on a shared server. With `APP_ENV=prod` the app does not
+create them; there, make the first admin with `uv run python -m app.seed --admin <username>`.
 
 ### Optional steps
 
@@ -868,10 +870,10 @@ Settings live in `ticket-management-system/.env`. Start from `.env.example`. Onl
 | --- | --- | --- |
 | `JWT_SECRET` | `<at least 32 random characters>` | **Required.** Signs the sign-in tokens |
 | `DATABASE_URL` | empty = SQLite, or `postgresql://<user>:<password>@localhost:5432/<database>` | Which database to use |
-| `APP_ENV` | `dev` | `prod` hides the API pages and turns off registration |
+| `APP_ENV` | `dev` | `dev`, `staging` or `prod`. `prod` hides the API pages, turns off registration and refuses unsafe settings |
 | `TOKEN_MINUTES` | `30` | How long a sign-in lasts |
 | `ALLOW_REGISTRATION` | `true` | Can people create their own account? |
-| `LOGIN_MAX_FAILURES` | `5` | Failed sign-ins before a pause |
+| `LOGIN_MAX_FAILURES` | `5` | Wrong passwords for one username from one network address before a pause |
 | `LOGIN_WINDOW_SECONDS` | `900` | Length of that time window, in seconds |
 | `MAX_BODY_BYTES` | `1048576` | Largest request, in bytes (1 MB) |
 | `LOG_LEVEL` | `INFO` | How much detail is logged |
@@ -1087,7 +1089,7 @@ start, use the screenshots on slides 4, 5 and 7.
 | Why no React or Angular? | The screens work well with plain JavaScript modules. There is no build step and less to maintain. |
 | Why two databases? | SQLite needs no setup, so development is easy. PostgreSQL is better when many people work at the same time. |
 | Why two API versions? | Version 1 is an older contract that still works for its clients. Version 2 has the full features. |
-| How did you test it? | 432 automated tests passed on SQLite and 80 browser tests passed in Microsoft Edge. GitHub Actions is also set up to test PostgreSQL, Chromium and Firefox. |
+| How did you test it? | 531 automated tests passed on SQLite and on PostgreSQL 18, and 80 browser tests passed in Microsoft Edge. GitHub Actions is also set up to test Chromium and Firefox. |
 | What if saving fails halfway? | The ticket and its history are saved in one transaction: both or neither. |
 
 #### Security
@@ -1096,7 +1098,7 @@ start, use the screenshots on slides 4, 5 and 7.
 | --- | --- |
 | How are passwords stored? | As salted hashes (PBKDF2). We cannot read the original password. |
 | Can a user see other people's tickets? | A requester cannot. The server checks this on every request, not only in the screen. |
-| What happens after many wrong passwords? | After five failures in 15 minutes, sign-in for that username is paused. |
+| What happens after many wrong passwords? | After five failures in 15 minutes, sign-in for that username is paused from that network address. The real owner can still sign in from another one. |
 | What if an admin changes someone's role? | The old token stops working, and the new role applies at the next sign-in. |
 
 #### AI

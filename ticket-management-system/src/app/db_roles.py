@@ -15,11 +15,13 @@ from app.database import get_engine
 from app.settings import SettingsError, read_secret
 
 
-# What the API may do: everything it needs, and no more (no CREATE, ALTER, DROP or DELETE).
+# What the API may do: everything it needs, and no more (no CREATE, ALTER or DROP). It may delete only unused
+# categories and a pipeline run's rejected rows; tickets, comments, accounts and the history can't be deleted.
 GRANTS: list[str] = [
     "GRANT CONNECT ON DATABASE {db} TO {user}",
     "GRANT USAGE ON SCHEMA public TO {user}",
     "GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO {user}",
+    "GRANT DELETE ON categories, pipeline_rejections TO {user}",
     "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {user}",
 ]
 

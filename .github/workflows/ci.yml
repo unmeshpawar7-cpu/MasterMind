@@ -1,11 +1,11 @@
-# Runs on every push to TEST1 or main and on pull requests: lint, the full test suite on
-# SQLite and PostgreSQL 18, browser tests in Chromium and Firefox, and the course checkers
-# on a freshly built database.
+# Runs on every push to app, TEST1 or main and on pull requests: lint, a scan for vulnerable packages,
+# the full test suite on SQLite and PostgreSQL 16 (what compose.yaml runs) and 18, browser tests in Chromium
+# and Firefox, and the course checkers on a freshly built database.
 name: CI
 
 on:
   push:
-    branches: [main, TEST1]
+    branches: [main, app, TEST1]
   pull_request:
   workflow_dispatch:
 
@@ -34,6 +34,19 @@ jobs:
       - name: Ruff (errors, unused code, None comparisons)
         run: uvx ruff check --select F,E711,E712,E9 --output-format github src tests e2e tools ui migrations checks/checkpoint.py checks/check_assistant.py
 
+  vulnerable-packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Known vulnerabilities in the locked packages
+        # CVE-2026-137940 (pillow, installed for Streamlit; our code does not use it) had no fixed version on
+        # 2026-12-24. Remove the exception when one is released.
+        run: |
+          uv export --locked --no-emit-project --format requirements-txt --output-file "$RUNNER_TEMP/locked.txt" --quiet
+          uvx pip-audit --disable-pip --requirement "$RUNNER_TEMP/locked.txt" --ignore-vuln CVE-2026-137940
+
   tests:
     name: tests (${{ matrix.database }})
     runs-on: ubuntu-latest
@@ -41,10 +54,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        database: [sqlite, postgresql]
+        database: [sqlite, postgresql-16, postgresql-18]
     services:
       postgres:
-        image: postgres:18
+        image: ${{ matrix.database == 'postgresql-16' && 'postgres:16' || 'postgres:18' }}
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: tickets_test
@@ -53,7 +66,7 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 20
     env:
-      TEST_DATABASE_URL: ${{ matrix.database == 'postgresql' && 'postgresql://postgres@localhost:5432/tickets_test' || '' }}
+      TEST_DATABASE_URL: ${{ matrix.database != 'sqlite' && 'postgresql://postgres@localhost:5432/tickets_test' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

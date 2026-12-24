@@ -4,11 +4,14 @@ Services raise AppError with an HTTP status and a stable code; the handlers belo
 expected or not, into that shape. Unexpected errors become a 500 with no internal details (OWASP A10).
 """
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy.exc import DataError, IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 log = logging.getLogger(__name__)
@@ -49,6 +52,15 @@ def forbidden(message: str) -> AppError:
     return AppError(403, message)
 
 
+@contextmanager
+def conflict(message: str) -> Iterator[None]:
+    """Two requests did the same thing at the same moment and the database refused the second: a 409."""
+    try:
+        yield
+    except IntegrityError:
+        raise AppError(409, message) from None
+
+
 def error_response(status_code: int, code: str, message: str, details: list[dict] | None = None,
                    headers: dict | None = None) -> JSONResponse:
     body = {"code": code, "message": message}
@@ -62,6 +74,13 @@ def responses(*status_codes: int) -> dict:
     text = {400: "Bad request", 401: "Not logged in", 403: "Not allowed", 404: "Not found",
             409: "Conflict", 429: "Too many attempts"}
     return {s: {"model": ErrorBody, "description": text.get(s, "Error")} for s in status_codes}
+
+
+def unexpected_error(request: Request) -> JSONResponse:
+    """Log the exception being handled, once, and answer 500 without internal details."""
+    request_id = getattr(request.state, "request_id", "-")
+    log.exception("unexpected error in %s %s (request %s)", request.method, request.url.path, request_id)
+    return error_response(500, "internal_error", f"Something went wrong (request {request_id})")
 
 
 def register_error_handlers(app: FastAPI) -> None:
@@ -81,8 +100,12 @@ def register_error_handlers(app: FastAPI) -> None:
     async def app_error(request: Request, exc: AppError):
         return error_response(exc.status_code, exc.code, exc.message, exc.details, exc.headers)
 
+    @app.exception_handler(DataError)
+    async def cannot_be_stored(request: Request, exc: DataError):
+        # The request models refuse such values first; this is the net below them.
+        log.warning("the database refused a value in %s %s", request.method, request.url.path)
+        return error_response(422, "validation_error", "The request holds a value that cannot be stored")
+
     @app.exception_handler(Exception)
-    async def unexpected_error(request: Request, exc: Exception):
-        request_id = getattr(request.state, "request_id", "-")
-        log.exception("unexpected error in %s %s (request %s)", request.method, request.url.path, request_id)
-        return error_response(500, "internal_error", f"Something went wrong (request {request_id})")
+    async def outside_the_middleware(request: Request, exc: Exception):
+        return unexpected_error(request)

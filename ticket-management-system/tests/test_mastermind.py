@@ -1,4 +1,5 @@
 import json
+import re
 import uuid
 
 import httpx
@@ -121,7 +122,7 @@ def test_guidance_and_scope(client, as_user):
     assert ask(client, uma, "Can you create a ticket?")["follow"] == "create"
     assert ask(client, uma, "How do I create a ticket?")["link"] == "tickets/new"
     assert ask(client, uma, "What is the first response deadline?")["sources"]
-    assert "unavailable" in ask(client, uma, "SLA breaches")["text"]
+    assert re.search(r"SLA of open tickets: \d+ breached, \d+ at risk, \d+ on track", ask(client, uma, "SLA breaches")["text"])
     assert client.post(BASE + "/chat", headers=uma, json={"message": "summarize it", "ticket": "T-102"}).status_code == 404
 
 

@@ -5,6 +5,9 @@ Usage (from the repository root, after: uv run alembic upgrade head  and  uv run
     uv run python -m app.seed --no-demo   accounts and categories only
     uv run python -m app.seed --fix-dates only correct opened dates that lie in the future (step 4)
     uv run python -m app.seed --history   add ~200 tickets of sample history over 90 days (app.sample_history)
+    uv run python -m app.seed --admin <username>   create an admin account; asks for its password
+In production (APP_ENV=prod) only the categories and --admin work: the passwords of the accounts in
+config/users.json are public, so those accounts and the demo data are never created there.
 
 1. Copies every bootstrap account from config/users.json into the users table.
 2. Adds the default categories.
@@ -14,13 +17,16 @@ Usage (from the repository root, after: uv run alembic upgrade head  and  uv run
 4. Opened dates in the future (the course data file holds dates up to January 2027) become the day the
    ticket was recorded, never later than today, with an entry in the ticket's history.
 """
+import getpass
 import sys
 from datetime import date
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.engine import Connection, Engine
 
 from app.api import security
+from app.api.errors import AppError
 from app.api.security import as_utc
 from app.api.repositories import activity as activity_repo
 from app.api.repositories import categories as categories_repo
@@ -28,8 +34,10 @@ from app.api.repositories import comments as comments_repo
 from app.api.repositories import tickets as tickets_repo
 from app.api.repositories import users as users_repo
 from app.api.services.auth import provision_bootstrap_account
+from app.config import get_settings
 from app.database import get_engine
 from app.schema import categories, ticket_comments, tickets
+from app.settings import read_secret
 
 CATEGORIES = [
     ("Hardware", "Laptops, desktops, printers and other devices"),
@@ -81,6 +89,14 @@ def seed_accounts(engine: Engine) -> list[str]:
         if not exists and provision_bootstrap_account(engine, username) is not None:
             created.append(username)
     return created
+
+
+def create_admin(engine: Engine, username: str, password: str) -> dict:
+    """An admin account with a password only its owner knows: the way into a new production database."""
+    from app.api.services.users import UserService      # here, not at the top: they load the whole web API
+    from app.api.v2.schemas import UserCreate
+    data = UserCreate(username=username, full_name="Administrator", role="admin", password=password)
+    return UserService(engine).create(**data.model_dump())
 
 
 def seed_categories(conn: Connection) -> int:
@@ -143,7 +159,9 @@ def fix_future_opened_dates(conn: Connection, today: date | None = None) -> list
 
 def seed(engine: Engine | None = None, demo: bool = True) -> dict:
     engine = engine or get_engine()
-    accounts = seed_accounts(engine)
+    production = get_settings()["production"]   # the training passwords are public: never there
+    demo = demo and not production
+    accounts = [] if production else seed_accounts(engine)
     with engine.begin() as conn:                 # one transaction for categories and demo data
         added = seed_categories(conn)
         filled, comments_added = seed_demo_tickets(conn) if demo else (0, 0)
@@ -152,10 +170,30 @@ def seed(engine: Engine | None = None, demo: bool = True) -> dict:
             "comments_added": comments_added, "dates_fixed": dates_fixed}
 
 
+def add_admin(username: str) -> int:
+    password = read_secret("ADMIN_PASSWORD") or getpass.getpass(f"Password for {username}: ")
+    try:
+        account = create_admin(get_engine(), username, password)
+    except ValidationError as err:      # never print the error itself: it would show the password
+        print("not created: " + "; ".join(f"{e['loc'][-1]}: {e['msg']}" for e in err.errors()))
+        return 1
+    except AppError as err:
+        print(f"not created: {err.message}")
+        return 1
+    print(f"admin account created: {account['username']}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if len(argv) == 2 and argv[0] == "--admin":
+        return add_admin(argv[1])
     if argv not in ([], ["--no-demo"], ["--fix-dates"], ["--history"]):
-        print("usage: uv run python -m app.seed [--no-demo | --fix-dates | --history]")
+        print("usage: uv run python -m app.seed [--no-demo | --fix-dates | --history | --admin <username>]")
         return 2
+    production = get_settings()["production"]
+    if production and argv == ["--history"]:
+        print("not added: sample tickets do not belong in production")
+        return 1
     if argv == ["--history"]:
         from app.sample_history import add_sample_history
         with get_engine().begin() as conn:
@@ -170,6 +208,8 @@ def main(argv: list[str]) -> int:
         print(f"opened dates corrected: {len(fixed)}")
         return 0
     result = seed(demo=not argv)
+    if production:
+        print("production: training accounts and demo data are skipped; create an admin with --admin <username>")
     print(f"accounts created: {', '.join(result['accounts_created']) or 'none (all present)'}")
     print(f"categories added: {result['categories_added']}")
     print(f"demo tickets filled in: {result['tickets_filled']}; demo comments added: {result['comments_added']}")

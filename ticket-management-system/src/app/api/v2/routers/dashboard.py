@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import Activity, Admin, Dashboards, SignedIn
 from app.api.errors import AppError, responses
+from app.api.limits import ID_DIGITS, MAX_ID, RecordId
 from app.api.services.dashboard import DashboardFilters
 from app.api.v2.pipeline_schemas import AnalyticsOut
 from app.api.v2.routers.tickets import PRIORITY_LIST, STATUS_LIST
@@ -23,9 +24,9 @@ def dashboard_filters(
         to: date | None = Query(None, description="Last day of a custom range (today at the latest)"),
         status: str | None = Query(None, pattern=STATUS_LIST),
         priority: str | None = Query(None, pattern=PRIORITY_LIST),
-        category_id: str | None = Query(None, pattern=r"^(none|\d+)$"),
-        assignee: str | None = Query(None, pattern=r"^(me|none|\d+)$"),
-        customer_id: int | None = None) -> DashboardFilters:
+        category_id: str | None = Query(None, pattern=rf"^(none|{ID_DIGITS})$"),
+        assignee: str | None = Query(None, pattern=rf"^(me|none|{ID_DIGITS})$"),
+        customer_id: RecordId | None = None) -> DashboardFilters:
     return DashboardFilters(range_, from_, to, status, priority, category_id, assignee, customer_id)
 
 
@@ -73,10 +74,10 @@ def admin_overview(admin: Admin, dashboards: Dashboards) -> dict:
 @router.get("/activity", response_model=ActivityPage, responses=responses(401, 403))
 def activity_feed(admin: Admin, activity: Activity,
                   ticket_id: str | None = Query(None, max_length=20),
-                  actor_id: int | None = None,
+                  actor_id: RecordId | None = None,
                   action: str | None = Query(None, max_length=30),
                   limit: int = Query(25, ge=1, le=100),
-                  offset: int = Query(0, ge=0)) -> ActivityPage:
+                  offset: int = Query(0, ge=0, le=MAX_ID)) -> ActivityPage:
     """Every change on every ticket, newest first (admins)."""
     rows, total = activity.recent(limit=limit, offset=offset, ticket_id=ticket_id, actor_id=actor_id,
                                   action=action)

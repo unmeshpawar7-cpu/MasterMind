@@ -29,6 +29,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, H
 SERVICE = os.environ.get("OTEL_SERVICE_NAME", "squad-app-api")
 request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
 log = logging.getLogger("app.http")
+METHODS = frozenset(("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"))
 BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0)
 
 
@@ -124,8 +125,9 @@ def instrument(app: FastAPI, tracer_provider: TracerProvider | None = None) -> F
                 span.set_attribute("http.route", route)
                 span.set_attribute("http.response.status_code", status)
                 if route != "/metrics":
-                    requests_total.labels(request.method, route, str(status)).inc()
-                    duration.labels(request.method, route).observe(seconds)
+                    method = request.method if request.method in METHODS else "OTHER"   # a caller can invent any name
+                    requests_total.labels(method, route, str(status)).inc()
+                    duration.labels(method, route).observe(seconds)
                     level = logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.INFO
                     log.log(level, "request", extra={"fields": {
                         "method": request.method, "route": route, "status": status,

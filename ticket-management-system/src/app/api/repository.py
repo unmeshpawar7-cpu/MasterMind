@@ -5,7 +5,9 @@ Only this file knows SQL; the API only knows "list, get, add, update".
 """
 from sqlalchemy import func, insert, select, update
 from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.exc import IntegrityError
 
+from app.api.repositories import activity
 from app.api.repositories.customers import ensure_customer
 from app.database import get_engine
 from app.schema import customers as PARTY_TABLE
@@ -13,6 +15,7 @@ from app.schema import tickets as TABLE
 
 ID, PARTY, NUM, DATE = "ticket_id", "customer", "estimate_hours", "opened_on"
 PARTY_ID = "customer_id"
+ADD_ATTEMPTS = 3
 
 
 class SqlRepository:
@@ -46,20 +49,33 @@ class SqlRepository:
             row = conn.execute(self._select().where(TABLE.c[ID] == key)).mappings().first()
         return dict(row) if row is not None else None
 
-    def add(self, row: dict) -> dict:
-        """Add one row in ONE transaction (the party too, if it is new); KeyError if the ID exists."""
-        if self.get(row[ID]) is not None:
-            raise KeyError(row[ID])
-        with self.engine.begin() as conn:
-            party_id = self._party_id(conn, row[PARTY])
-            conn.execute(insert(TABLE).values({ID: row[ID], PARTY_ID: party_id, NUM: row[NUM],
-                                               DATE: row[DATE], "status": row["status"]}))
+    def add(self, row: dict, actor_id: int | None = None) -> dict:
+        """Add one row in ONE transaction (the party and the history entry too); KeyError if the ID exists."""
+        for attempt in range(1, ADD_ATTEMPTS + 1):
+            if self.get(row[ID]) is not None:
+                raise KeyError(row[ID])
+            try:
+                with self.engine.begin() as conn:
+                    party_id = self._party_id(conn, row[PARTY])
+                    conn.execute(insert(TABLE).values({ID: row[ID], PARTY_ID: party_id, NUM: row[NUM],
+                                                       DATE: row[DATE], "status": row["status"]}))
+                    activity.record(conn, row[ID], actor_id, "created")
+                break
+            except IntegrityError:      # the same ID or the same new party was added at this moment: look again
+                if attempt == ADD_ATTEMPTS:
+                    raise
         return self.get(row[ID])
 
-    def update(self, key: str, changes: dict) -> dict | None:
-        """Change some fields of one row; None if the ID doesn't exist."""
+    def update(self, key: str, changes: dict, actor_id: int | None = None) -> dict | None:
+        """Change some fields of one row, with a history entry for each that differs; None if the ID doesn't exist."""
         with self.engine.begin() as conn:
-            result = conn.execute(update(TABLE).where(TABLE.c[ID] == key).values(**changes))
-        if result.rowcount == 0:
-            return None
+            old = conn.execute(select(*[TABLE.c[name] for name in changes]).where(TABLE.c[ID] == key)).mappings().first()
+            if old is None:
+                return None
+            changed = {name: new for name, new in changes.items() if new != old[name]}
+            if changed:
+                conn.execute(update(TABLE).where(TABLE.c[ID] == key).values(**changed))
+            for name, new in changed.items():
+                action = "status_changed" if name == "status" else "updated"
+                activity.record(conn, key, actor_id, action, name, old[name], new)
         return self.get(key)

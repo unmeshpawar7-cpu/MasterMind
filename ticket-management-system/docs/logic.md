@@ -132,10 +132,10 @@ Where it is decided:
 - `api/v2/routers/tickets.py: detail()`: blanks `notes` for anyone below support agent.
 
 **Signing in** (`api/services/auth.py: AuthService.login`):
-1. `LoginLimiter.claim` counts the attempt before the password is checked: 5 failures in 15 minutes give 429. A success resets the count.
+1. `LoginLimiter.claim` counts the attempt before the password is checked: 5 failures in 15 minutes for one username from one network address give 429, and so do 50 for one username from all addresses together. A success takes its own address's failures back. Changing a password counts wrong current passwords the same way.
 2. The password is checked against the PBKDF2-SHA256 hash (`security.verify_password`, 200,000 iterations).
 3. Unknown usernames are checked against a dummy hash, so the response time does not reveal which names exist.
-4. Accounts in `config/users.json` are copied into `users` on their first sign-in, but only when `APP_ENV` is not `prod`.
+4. Accounts in `config/users.json` are copied into `users` on their first sign-in, but never in production. Any `APP_ENV` other than `dev` or `staging` counts as production.
 
 **Tokens** (`security.create_access_token`, `current_user`):
 - A JWT (HS256) carries `sub`, `role`, `iat` and `exp`.

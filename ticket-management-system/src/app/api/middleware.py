@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from starlette.exceptions import HTTPException
 
 from app import observability
-from app.api.errors import error_response
+from app.api.errors import error_response, unexpected_error
 from app.config import get_settings
 
 log = logging.getLogger(__name__)
@@ -71,7 +71,13 @@ def register_middleware(app: FastAPI) -> None:
         if request_id == "-":
             request_id = request.headers.get("X-Request-ID", "")[:64] or uuid.uuid4().hex[:12]
         request.state.request_id = request_id
-        response = await call_next(request)
+        if "\x00" in request.url.path or b"%00" in request.scope["query_string"]:   # PostgreSQL text cannot hold it
+            response = error_response(422, "validation_error", "The address contains a character that is not allowed")
+        else:
+            try:
+                response = await call_next(request)
+            except Exception:  # noqa: BLE001 - answered here, so a 500 also gets the headers below
+                response = unexpected_error(request)
         response.headers["X-Request-ID"] = request_id
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)

@@ -1,14 +1,15 @@
 """Tickets, read with their customer, category, reporter and assignee joined in."""
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 
-from sqlalchemy import case, delete, func, insert, or_, select, union, update
+from sqlalchemy import case, delete, false, func, insert, or_, select, text, update
 from sqlalchemy.engine import Connection
 
 from app.api.repositories.common import contains, page
 from app.schema import PRIORITIES, STATUSES, categories, customers, ticket_activity, ticket_comments, tickets, users
 
 OPEN_STATUSES = ("new", "in_progress", "pending")
+NUMBER_LOCK_KEY = 7_204_318_116   # any constant that nothing else locks (the pipeline's load uses ...115)
 FIRST_GENERATED_NUMBER = 1000  # source and v1 IDs are T-000 to T-999 (contract pattern ^T-\d{3}$)
 
 reporter = users.alias("reporter")
@@ -44,7 +45,6 @@ class TicketQuery:
     created_to: date | None = None
     opened_from: date | None = None
     opened_to: date | None = None
-    ids: list[str] | None = None                # only these tickets (what the history-based filters left)
     sort: str = "updated_at"
     order: str = "desc"
     limit: int = 20
@@ -77,7 +77,7 @@ def get(conn: Connection, ticket_id: str) -> dict | None:
 
 def simple_conditions(f: TicketQuery) -> list:
     """The list filters SQL can decide on its own (the rest need the ticket's history: app.api.ticket_facts)."""
-    from app.api.ticket_facts import day_start   # local import: ticket_facts imports this module's tables
+    from app.api.ticket_facts import day_end, day_start   # local import: ticket_facts imports this module's tables
 
     where = []
     if f.q:
@@ -104,21 +104,45 @@ def simple_conditions(f: TicketQuery) -> list:
     if f.created_from:
         where.append(tickets.c.created_at >= day_start(f.created_from))
     if f.created_to:
-        where.append(tickets.c.created_at < day_start(f.created_to + timedelta(days=1)))
+        where.append(tickets.c.created_at < day_end(f.created_to))
     if f.opened_from:
         where.append(tickets.c.opened_on >= f.opened_from)
     if f.opened_to:
         where.append(tickets.c.opened_on <= f.opened_to)
-    if f.ids is not None:
-        where.append(tickets.c.ticket_id.in_(f.ids))
     return where
 
 
 def search(conn: Connection, f: TicketQuery) -> tuple[list[dict], int]:
-    query = _select().where(*simple_conditions(f))
+    return page(conn, _select().where(*simple_conditions(f)).order_by(*_order(f)), f.limit, f.offset)
+
+
+def _order(f: TicketQuery) -> tuple:
     key = SORTS[f.sort]
-    query = query.order_by(key.desc() if f.order == "desc" else key.asc(), tickets.c.ticket_id)
-    return page(conn, query, f.limit, f.offset)
+    return key.desc() if f.order == "desc" else key.asc(), tickets.c.ticket_id
+
+
+def search_among(conn: Connection, f: TicketQuery, keep: set[str]) -> tuple[list[dict], int]:
+    """The same page, but only of the tickets in keep (what the history-based filters left).
+
+    The IDs are compared here: a database accepts only so many parameters in one IN (...) list."""
+    query = (select(tickets.c.ticket_id)
+             .select_from(tickets.join(customers, customers.c.customer_id == tickets.c.customer_id))
+             .where(*simple_conditions(f)).order_by(*_order(f)))
+    ids = [i for i in conn.execute(query).scalars() if i in keep]
+    shown = ids[f.offset:f.offset + f.limit]
+    rows = by_ids(conn, shown)
+    return [rows[i] for i in shown if i in rows], len(ids)
+
+
+def lock_numbering(conn: Connection) -> None:
+    """Let one transaction at a time take the next ID; the others wait until it is saved.
+
+    PostgreSQL: an advisory lock until the transaction ends. SQLite: any write, even of no rows, takes the
+    database's write lock."""
+    if conn.dialect.name == "postgresql":
+        conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": NUMBER_LOCK_KEY})
+    else:
+        conn.execute(update(tickets).where(false()).values(status=tickets.c.status))
 
 
 def next_ticket_id(conn: Connection) -> str:
@@ -126,11 +150,12 @@ def next_ticket_id(conn: Connection) -> str:
 
     IDs of deleted tickets are never reused: the activity log still holds their history.
     """
-    def generated(column):
-        return select(column.label("ticket_id")).where(column.like("T-%"), func.length(column) >= 6)
+    def highest(column):       # equal lengths compare as numbers do
+        return (select(column).where(func.length(column) >= 6, column.regexp_match(r"^T-[0-9]+$"))
+                .order_by(func.length(column).desc(), column.desc()).limit(1))
 
-    ids = conn.execute(union(generated(tickets.c.ticket_id), generated(ticket_activity.c.ticket_id))).scalars()
-    numbers = [int(i[2:]) for i in ids if i[2:].isdigit()]
+    found = [conn.execute(highest(c)).scalar() for c in (tickets.c.ticket_id, ticket_activity.c.ticket_id)]
+    numbers = [int(i[2:]) for i in found if i]
     return f"T-{max(numbers, default=FIRST_GENERATED_NUMBER - 1) + 1}"
 
 

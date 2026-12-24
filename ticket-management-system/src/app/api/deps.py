@@ -15,7 +15,8 @@ from app.api.services.users import UserService
 
 
 def auth_service(request: Request) -> AuthService:
-    return AuthService(request.app.state.engine, request.app.state.login_limiter)
+    client = request.client.host if request.client else ""
+    return AuthService(request.app.state.engine, request.app.state.login_limiter, client)
 
 
 def user_service(request: Request) -> UserService:

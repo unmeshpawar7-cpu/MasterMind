@@ -10,6 +10,7 @@ from typing import Annotated, ClassVar, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.api.limits import RecordId, SafeText, visible
 from app.api.security import as_utc
 
 Status = Literal["new", "in_progress", "pending", "resolved", "closed"]
@@ -52,7 +53,7 @@ FullName = Annotated[str, Field(min_length=2, max_length=100, examples=["Jane Do
                                             "starting with a letter"), AfterValidator(proper_name)]
 
 
-class RequestModel(BaseModel):
+class RequestModel(SafeText):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
 
@@ -173,17 +174,20 @@ class CategoryOut(BaseModel):
     ticket_count: int
 
 
+CategoryName = Annotated[str, Field(min_length=2, max_length=50), AfterValidator(visible)]
+
+
 class CategoryIn(RequestModel):
     model_config = ConfigDict(json_schema_extra={"examples": [
         {"name": "Printers", "description": "Printing and scanning"}]})
-    name: str = Field(min_length=2, max_length=50)
+    name: CategoryName
     description: str | None = Field(None, max_length=200)
 
 
 class CategoryUpdate(PatchModel):
     model_config = ConfigDict(json_schema_extra={"examples": [{"description": "Printers, scanners and copiers"}]})
     NULLABLE = frozenset({"description"})
-    name: str | None = Field(None, min_length=2, max_length=50)
+    name: CategoryName | None = None
     description: str | None = Field(None, max_length=200)
     is_active: bool | None = None
 
@@ -238,7 +242,8 @@ class TicketPage(BaseModel):
     next_offset: int | None
 
 
-Title = Annotated[str, Field(min_length=3, max_length=200)]
+Title = Annotated[str, Field(min_length=3, max_length=200), AfterValidator(visible)]
+CustomerName = Annotated[str, Field(min_length=1, max_length=100), AfterValidator(visible)]
 
 
 def not_in_future(value: date | None) -> date | None:
@@ -260,13 +265,13 @@ class TicketCreate(RequestModel):
     title: Title
     description: Description | None = None
     priority: Priority = "medium"
-    category_id: int | None = None
+    category_id: RecordId | None = None
     # Support agents only:
-    customer: str | None = Field(None, min_length=1, max_length=100)
+    customer: CustomerName | None = None
     estimate_hours: float | None = Field(None, ge=0, le=99_999)
     opened_on: OpenedOn = None
     status: Status | None = None
-    assignee_id: int | None = None
+    assignee_id: RecordId | None = None
 
 
 class TicketPatch(PatchModel):
@@ -277,24 +282,24 @@ class TicketPatch(PatchModel):
     title: Title | None = None
     description: Description | None = None
     priority: Priority | None = None
-    category_id: int | None = None
-    customer: str | None = Field(None, min_length=1, max_length=100)
+    category_id: RecordId | None = None
+    customer: CustomerName | None = None
     estimate_hours: float | None = Field(None, ge=0, le=99_999)
     opened_on: OpenedOn = None
     status: Status | None = None
-    assignee_id: int | None = None
+    assignee_id: RecordId | None = None
     notes: str | None = Field(None, max_length=10_000)
 
 
 class AssignIn(RequestModel):
     model_config = ConfigDict(json_schema_extra={"examples": [{"assignee_id": 2}]})
-    assignee_id: int | None = Field(description="A support agent's or admin's user_id; null unassigns")
+    assignee_id: RecordId | None = Field(description="A support agent's or admin's user_id; null unassigns")
 
 
 class CommentIn(RequestModel):
     model_config = ConfigDict(json_schema_extra={"examples": [
         {"body": "I restarted the laptop and the problem is still there."}]})
-    body: str = Field(min_length=1, max_length=5_000)
+    body: Annotated[str, Field(min_length=1, max_length=5_000), AfterValidator(visible)]
 
 
 class CommentOut(BaseModel):
@@ -441,7 +446,7 @@ class SlaTargetsIn(PatchModel):
 
 class RecentTicket(BaseModel):
     """A ticket named in the recent activity, as it is now."""
-    title: str
+    title: str | None      # imported and v1 tickets have none
     status: str
     priority: str
     assignee: UserBrief | None

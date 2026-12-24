@@ -35,7 +35,7 @@ class PipelineService:
         with self.engine.connect() as conn:
             record = store.get_run(conn, run_id)
         if record is None:
-            raise not_found(f"Run {run_id} not found")
+            raise not_found(f"Run {run_id}")
         return record
 
     def rejections(self, run_id: int, *, kind: str | None, limit: int, offset: int) -> tuple[list[dict], int]:
@@ -67,6 +67,7 @@ class PipelineService:
     def resume(self, run_id: int) -> dict:
         self.run(run_id)
         try:
-            return runner.resume_run(run_id, self.engine)
+            return runner.resume_run(run_id, self.engine,
+                                     quiet_for=timedelta(minutes=get_settings()["pipeline_stale_minutes"]))
         except ValueError as err:
             raise AppError(409, str(err)) from None

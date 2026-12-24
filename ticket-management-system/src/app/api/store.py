@@ -30,14 +30,14 @@ class Store:
     def get(self, key: str) -> dict | None:
         return self._rows.get(key)
 
-    def add(self, row: dict) -> dict:
-        """Add a new row; KeyError if the ID already exists."""
+    def add(self, row: dict, actor_id: int | None = None) -> dict:
+        """Add a new row; KeyError if the ID already exists. (Only the database keeps a history with actor_id.)"""
         if row[ID] in self._rows:
             raise KeyError(row[ID])
         self._rows[row[ID]] = dict(row)
         return self._rows[row[ID]]
 
-    def update(self, key: str, changes: dict) -> dict | None:
+    def update(self, key: str, changes: dict, actor_id: int | None = None) -> dict | None:
         """Change some fields of one row; None if the ID doesn't exist."""
         if key not in self._rows:
             return None

@@ -26,6 +26,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import observability
+from app import settings as app_settings
 from app.api import openapi_docs, v2
 from app.api.assistant import router as assistant_router
 from app.api.services.auth import bootstrap_login_allowed, only_training_accounts
@@ -57,6 +58,8 @@ def account_lookup(engine: Engine):
 
 def create_app(store: Store | SqlRepository | None = None, engine: Engine | None = None) -> FastAPI:
     """Build the app. Tests pass their own store or engine; the default is the database in DATABASE_URL."""
+    if store is None and engine is None:   # a real start: refuse unsafe settings (tests pass their own database)
+        app_settings.load()
     settings = get_settings()
     observability.setup_logging(settings["log_level"])   # Module 28: one JSON line per log record
     engine = engine or getattr(store, "engine", None) or get_engine()
@@ -75,7 +78,7 @@ def create_app(store: Store | SqlRepository | None = None, engine: Engine | None
     register_error_handlers(app)
     register_middleware(app)
     # Module 16: browser apps on the origins in CORS_ORIGINS may call the API (outermost, so it answers preflights).
-    app.add_middleware(CORSMiddleware, allow_origins=settings["cors_origins"], allow_methods=["GET", "POST", "PATCH"],
+    app.add_middleware(CORSMiddleware, allow_origins=settings["cors_origins"], allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
                        allow_headers=["Authorization", "Content-Type"])
 
     @app.get("/health", tags=["health"])

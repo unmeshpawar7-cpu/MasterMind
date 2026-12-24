@@ -17,6 +17,7 @@ Exit code: 0 = succeeded or skipped, 1 = blocked or failed.
 import argparse
 import logging
 import time
+from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -202,8 +203,10 @@ def start_run(source: str | Path, engine: Engine | None = None, *, kind: str | N
 
 
 def resume_run(run_id: int, engine: Engine | None = None, *, as_of: str | None = None,
-               fail_at: str | None = None, sleep=time.sleep) -> dict:
-    """Continue a failed run from the first stage it did not finish."""
+               fail_at: str | None = None, quiet_for: timedelta | None = None, sleep=time.sleep) -> dict:
+    """Continue a failed run from the first stage it did not finish.
+
+    quiet_for: refuse a run still marked running that showed progress within this time (it may be working)."""
     engine = engine or get_engine()
     with engine.connect() as conn:
         record = store.get_run(conn, run_id)
@@ -211,6 +214,12 @@ def resume_run(run_id: int, engine: Engine | None = None, *, as_of: str | None =
         raise LookupError(f"there is no run {run_id}")
     if record["status"] not in RESUMABLE:
         raise ValueError(f"run {run_id} is {record['status']}; only a failed run can be resumed")
+    if record["status"] == "running" and quiet_for is not None and not store.is_stale(record, quiet_for):
+        raise ValueError(f"run {run_id} may still be working; it can be resumed after "
+                         f"{int(quiet_for.total_seconds() // 60)} minutes without progress")
+    with engine.begin() as conn:
+        if not store.claim_run(conn, run_id, record["status"]):
+            raise ValueError(f"run {run_id} was just resumed by someone else")
     return Run(engine, run_id, as_of=as_of, fail_at=fail_at, sleep=sleep).execute()
 
 

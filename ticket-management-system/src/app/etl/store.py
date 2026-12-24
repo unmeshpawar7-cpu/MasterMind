@@ -104,15 +104,29 @@ def list_rejections(conn: Connection, run_id: int, *, kind: str | None = None, l
     return [dict(r) for r in rows], total
 
 
+def claim_run(conn: Connection, run_id: int, seen_status: str) -> bool:
+    """Mark a run as running, unless its status changed since it was read: only one resume can win."""
+    result = conn.execute(update(pipeline_runs).where(pipeline_runs.c.run_id == run_id, pipeline_runs.c.status == seen_status)
+                          .values(status="running"))
+    return result.rowcount == 1
+
+
+def is_stale(run: dict, older_than: timedelta) -> bool:
+    """True when a run has shown no progress for this long: neither its start nor its latest log entry is newer."""
+    if run["started_at"] is None:
+        return False
+    seen = [as_utc(run["started_at"])] + [as_utc(datetime.fromisoformat(entry["at"])) for entry in (run["log"] or [])[-1:]]
+    return max(seen) < now_utc() - older_than
+
+
 def stale_runs(conn: Connection, older_than: timedelta) -> list[int]:
-    """Runs still marked running after this long: their process probably stopped (a crash or a restart).
+    """Runs marked running without progress for this long: their process probably stopped (a crash or a restart).
 
     They are only reported, so an admin can resume them; a slow run that is still working is never touched.
     """
-    cutoff = now_utc() - older_than
-    rows = conn.execute(select(pipeline_runs.c.run_id, pipeline_runs.c.started_at)
-                        .where(pipeline_runs.c.status == "running")).all()
-    return sorted(run_id for run_id, started in rows if started is not None and as_utc(started) < cutoff)
+    rows = conn.execute(select(pipeline_runs.c.run_id, pipeline_runs.c.started_at, pipeline_runs.c.log)
+                        .where(pipeline_runs.c.status == "running")).mappings().all()
+    return sorted(run["run_id"] for run in rows if is_stale(run, older_than))
 
 
 def as_utc(moment: datetime) -> datetime:

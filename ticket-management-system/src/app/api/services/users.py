@@ -2,9 +2,11 @@
 from sqlalchemy.engine import Engine
 
 from app.api import security
-from app.api.errors import AppError, not_found
+from app.api.errors import AppError, conflict, not_found
 from app.api.repositories import users as users_repo
 from app.api.services.auth import now_utc
+
+TAKEN = "That username or email address is already registered"
 
 
 class UserService:
@@ -20,7 +22,7 @@ class UserService:
 
     def update_profile(self, user_id: int, changes: dict) -> dict:
         """A user changes their own name or email address."""
-        with self.engine.begin() as conn:
+        with conflict(TAKEN), self.engine.begin() as conn:
             self._check_email(conn, changes.get("email"), user_id)
             if changes:
                 users_repo.update_fields(conn, user_id, changes)
@@ -38,7 +40,7 @@ class UserService:
         """An admin creates an account with any role."""
         if username in security.load_users():
             raise AppError(409, f"The username {username} is reserved for a bootstrap account")
-        with self.engine.begin() as conn:
+        with conflict(TAKEN), self.engine.begin() as conn:
             if users_repo.get_by_username(conn, username) is not None:
                 raise AppError(409, f"The username {username} is taken")
             self._check_email(conn, email)
@@ -51,7 +53,7 @@ class UserService:
         A role change, a deactivation or a new password signs the user out everywhere.
         Admins cannot demote or deactivate themselves, so the system always keeps an admin.
         """
-        with self.engine.begin() as conn:
+        with conflict(TAKEN), self.engine.begin() as conn:
             account = users_repo.get_by_id(conn, user_id)
             if account is None:
                 raise not_found(f"User {user_id}")

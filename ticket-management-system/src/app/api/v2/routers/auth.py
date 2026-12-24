@@ -47,7 +47,7 @@ def update_me(body: ProfileUpdate, user: SignedIn, users: Users) -> dict:
     return users.update_profile(user["user_id"], body.changes())
 
 
-@router.post("/me/password", response_model=TokenOut, responses=responses(400, 401))
+@router.post("/me/password", response_model=TokenOut, responses=responses(400, 401, 429))
 def change_password(body: PasswordChange, user: SignedIn, auth: Auth) -> TokenOut:
     """Change your password. Other sessions are signed out; this answer carries a fresh token."""
     return token_for(auth.change_password(user["user_id"], body.current_password, body.new_password))

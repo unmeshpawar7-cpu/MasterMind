@@ -87,14 +87,14 @@ uv run python -c "import secrets; print(secrets.token_hex(32))"    # paste the r
 | --- | --- | --- |
 | `JWT_SECRET` | none (required) | At least 32 characters; signs the login tokens. Without it, logins fail with a clear error |
 | `DATABASE_URL` | `sqlite:///db/dev.db` | e.g. `postgresql://app:secret@localhost:5432/tickets` |
-| `APP_ENV` | `dev` | `prod` stops accounts in `config/users.json` from signing in before the seed has copied them into the database, turns off `/docs`, `/redoc`, `/openapi.json` and registration by default, and sends HSTS |
+| `APP_ENV` | `dev` | `dev`, `staging` or `prod`; the app refuses to start with another name, and `staging` and `prod` refuse unsafe settings. `prod` stops accounts in `config/users.json` from signing in before the seed has copied them into the database, turns off `/docs`, `/redoc`, `/openapi.json` and registration by default, and sends HSTS |
 | `TOKEN_MINUTES` | 30 | How long a token lasts |
 | `ALLOW_REGISTRATION` | true (false when `APP_ENV=prod`) | Set to false to allow only admin-created accounts |
 | `API_DOCS` | true (false when `APP_ENV=prod`) | Serve the Swagger and ReDoc pages and the OpenAPI document |
 | `PUBLIC_STATS` | true (false when `APP_ENV=prod`) | Include live ticket totals in the public overview (`GET /api/v2/public/overview`) for visitors who are not signed in |
 | `MAX_BODY_BYTES` | 1048576 | Larger request bodies are refused with `413 payload_too_large` |
 | `PIPELINE_STALE_MINUTES` | 60 | A run still `running` after this long is flagged on the Pipeline page as probably stopped |
-| `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_SECONDS` | 5, 900 | Failed logins per username before a 429 |
+| `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_SECONDS` | 5, 900 | Wrong passwords per username and network address before a 429 (10 times as many per username from all addresses together) |
 | `LOG_LEVEL` | INFO | DEBUG, INFO, WARNING, ERROR |
 | `API_BASE_URL`, `API_TOKEN` | see file | Module 11 ingestion from the helpdesk API |
 
@@ -108,7 +108,7 @@ only the database's accounts sign in, so a renamed training account does not com
 
 ```bash
 uv run alembic upgrade head          # create or update the schema (10 migrations; the last adds customers.priority)
-uv run python -m app.load            # load the 30 reference tickets (a reset; --force once the app holds its own data)
+uv run python -m app.load            # load the 30 reference tickets (a reset; --force once the app holds its own data; --if-empty never resets)
 uv run python -m app.seed            # accounts, categories and demo ticket details (safe to rerun)
 uv run python -m app.seed --fix-dates # only move future opened dates to the day each ticket was recorded
 uv run python -m app.seed --history  # optional demo data: tops up to ~200 tickets over the last 90 days (adds, never deletes)
@@ -148,7 +148,8 @@ development only.** Change them (or remove the accounts from `config/users.json`
 | `uma` | `uma-pass-1` | Requester |
 
 New requester accounts can be registered from the sign-in page. To add a bootstrap account with any role:
-`uv run python -m app.api.security add <username> <user|viewer|clerk|admin>` (it asks for the password).
+`uv run python -m app.api.security add <username> <user|viewer|clerk|admin>` (it asks for the password). In production, use
+`uv run python -m app.seed --admin <username>` instead: it creates the admin in the database.
 
 ## Running the tests
 
@@ -172,8 +173,8 @@ uv run --group e2e playwright install chromium firefox    # once
 uv run --group e2e pytest e2e                             # E2E_BROWSER=firefox for Firefox
 ```
 
-GitHub Actions runs all of this on every push to TEST1 or main ([.github/workflows/ci.yml](../.github/workflows/ci.yml)):
-lint, the suite on SQLite and on PostgreSQL 18, the browser tests in Chromium and Firefox, every course checker
+GitHub Actions runs all of this on every push to app, TEST1 or main ([.github/workflows/ci.yml](../.github/workflows/ci.yml)):
+lint, a scan for vulnerable packages, the suite on SQLite and on PostgreSQL 16 and 18, the browser tests in Chromium and Firefox, every course checker
 on a freshly built database (the Module 26-29 checkers build the image and start the stacks there, with Docker),
 and the Module 21 checkpoint.
 
@@ -310,11 +311,13 @@ See [docs/architecture.md](docs/architecture.md) for the full tree.
 
 ## Known limitations
 
-- The login limiter and token revocation are per account and server side. The limiter's counts live in
+- The login limiter counts per account and network address, and token revocation is per account; both are server side. Behind
+  a proxy, start uvicorn with `--forwarded-allow-ips <proxy address>`, or every visitor shares the proxy's address. The counts live in
   the server process, so they reset on restart and are not shared between several server processes.
 - Signing out ends **every** session of the account: tokens carry only the four course claims (no token ID).
-- Changes made through API v1 or the course's Module 12 pipeline (`app.pipeline`) are not written to the
-  activity log; changes made by the ticket pipeline (`app.etl`) are.
+- Changes made by the course's Module 12 pipeline (`app.pipeline`) are not written to the activity log; changes made
+  through API v1 and v2 and by the ticket pipeline (`app.etl`) are.
+- Two people who edit the same ticket at the same time: the last save wins. The history shows both changes.
 - Pipeline runs started from the UI run inside the request, with no file-size limit: fine for the course's feeds,
   not for large files (100,000 rows take about 3 s and peak at about 195 MB of memory). Loads of simultaneous runs take turns. See
   [docs/course/gap-analysis.md](docs/course/gap-analysis.md#5-decisions-and-remaining-limits).
@@ -345,7 +348,8 @@ a screen reader's experience).
 
 **Required before deploying**
 - PostgreSQL (not SQLite), with `uv run alembic upgrade head`.
-- `APP_ENV=prod` and a strong signing secret. Never run the demo seed: it creates accounts with training passwords.
+- `APP_ENV=prod` and a strong signing secret. Then `uv run python -m app.seed` (in production it adds only the categories)
+  and `uv run python -m app.seed --admin <username>` for the first admin. `config/users.json` accounts never sign in there.
 - A reverse proxy for HTTPS and per-address rate limiting; one server process, or the login limiter moved to
   shared storage. (`APP_ENV=prod` already hides `/docs`, closes registration, sends HSTS and the app refuses
   bodies over `MAX_BODY_BYTES`.)

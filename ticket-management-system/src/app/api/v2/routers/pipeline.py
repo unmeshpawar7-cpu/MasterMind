@@ -3,6 +3,7 @@ from fastapi import APIRouter, Query, Response
 
 from app.api.deps import Admin, Pipeline
 from app.api.errors import responses
+from app.api.limits import MAX_ID, RecordId
 from app.api.v2.pipeline_schemas import (PipelineRunOut, PipelineRunPage, PipelineSourceOut, PipelineSummaryOut,
                                          RejectionKind, RejectionPage, RunRequest, RunStatus)
 from app.api.v2.schemas import next_offset
@@ -25,7 +26,7 @@ def sources(admin: Admin, pipeline: Pipeline) -> list[dict]:
 
 @router.get("/runs", response_model=PipelineRunPage, responses=responses(401, 403))
 def list_runs(admin: Admin, pipeline: Pipeline, status: RunStatus | None = None,
-              limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)) -> PipelineRunPage:
+              limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0, le=MAX_ID)) -> PipelineRunPage:
     rows, total = pipeline.runs(status=status, limit=limit, offset=offset)
     return PipelineRunPage(items=rows, total=total, limit=limit, offset=offset,
                            next_offset=next_offset(offset, limit, total))
@@ -40,19 +41,19 @@ def start_run(body: RunRequest, admin: Admin, pipeline: Pipeline, response: Resp
 
 
 @router.get("/runs/{run_id}", response_model=PipelineRunOut, responses=responses(401, 403, 404))
-def get_run(run_id: int, admin: Admin, pipeline: Pipeline) -> dict:
+def get_run(run_id: RecordId, admin: Admin, pipeline: Pipeline) -> dict:
     return pipeline.run(run_id)
 
 
 @router.post("/runs/{run_id}/resume", response_model=PipelineRunOut, responses=responses(401, 403, 404, 409))
-def resume_run(run_id: int, admin: Admin, pipeline: Pipeline) -> dict:
+def resume_run(run_id: RecordId, admin: Admin, pipeline: Pipeline) -> dict:
     """Continue a failed run from its checkpoint: finished stages are not repeated."""
     return pipeline.resume(run_id)
 
 
 @router.get("/runs/{run_id}/rejections", response_model=RejectionPage, responses=responses(401, 403, 404))
-def rejections(run_id: int, admin: Admin, pipeline: Pipeline, kind: RejectionKind | None = None,
-               limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)) -> RejectionPage:
+def rejections(run_id: RecordId, admin: Admin, pipeline: Pipeline, kind: RejectionKind | None = None,
+               limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0, le=MAX_ID)) -> RejectionPage:
     """The rows this run set aside, each with the rule it broke and the row as it arrived."""
     rows, total = pipeline.rejections(run_id, kind=kind, limit=limit, offset=offset)
     return RejectionPage(items=rows, total=total, limit=limit, offset=offset,
