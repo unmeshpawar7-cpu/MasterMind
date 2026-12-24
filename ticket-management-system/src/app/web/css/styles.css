@@ -198,7 +198,7 @@ button.link { background: none; border: none; color: var(--accent-ink); padding:
 .form { display: grid; gap: .9rem; }
 .form-grid { display: grid; gap: .9rem; }
 @media (min-width: 700px) { .form-grid { grid-template-columns: 1fr 1fr; } .form-grid .wide { grid-column: 1 / -1; } }
-.field { display: grid; gap: .3rem; }
+.field { display: grid; gap: .3rem; align-content: start; }
 .field label { font-weight: 600; font-size: .9rem; }
 .field .hint { color: var(--text-2); font-size: .8rem; }
 input, select, textarea {
